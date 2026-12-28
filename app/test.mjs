@@ -56,7 +56,7 @@ for (const size of [1024, 5120, 500 * 7]) {  // includes exact multiples of 512
 }
 await w.setLaunch(new Date(1798779600000), 'Ünïcode | test'); assert.ok(f.log.cmds.at(-1).slice(5).every(c => c >= 32 && c < 127));
 await w.setTime(); const c = f.log.cmds.at(-1), tz = new Int16Array(new Uint8Array(c.slice(5, 7)).buffer)[0];
-assert.equal(tz, -new Date().getTimezoneOffset());
+assert.equal(tz, 0 - new Date().getTimezoneOffset());  // "0 -" because -0 is not 0 in UTC
 const bad = fakeWatch({ damage: true }), w2 = new Watch(); await w2.connect(bad.bluetooth); await w2.auth('123456');
 await assert.rejects(w2.send(KIND.PHOTO, p), /damaged/);
 assert.throws(() => checkFirmware(new Uint8Array(5000)), /firmware.bin/);
