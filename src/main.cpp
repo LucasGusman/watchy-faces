@@ -1,9 +1,11 @@
 // Watchy starter firmware: several faces, switchable by button or phone.
-//   On the face:  Up/Down = previous/next face, Back = phone sync, Menu = menu
+//   Press:  Up/Down = previous/next face, Back = phone sync, Menu = menu
+//   Hold:   Up = dark mode, Down on Mission Clock = launch details
 #include "faces/faces.h"
 #include "settings.h"
 #include "store.h"
 #include "sync/sync.h"
+#include "version.h"
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
@@ -12,6 +14,8 @@
 
 extern long gmtOffset;  // the Watchy library's "Sync NTP" uses this
 RTC_DATA_ATTR static uint32_t buzzedForLaunch;
+RTC_DATA_ATTR static uint8_t detailsMinutes;  // launch details stay up while this is above 0
+static const uint32_t HOLD_MS = 600;
 
 class FaceWatch : public Watchy {
 public:
@@ -42,7 +46,11 @@ public:
     d.tzMinutes = config.tzMinutes;
     bool photoFace = FACES[config.face].draw == drawPhoto;
     d.photo = photoFace && loadPhoto(photo) ? photo : nullptr;
-    FACES[config.face].draw(display, d);
+    d.dark = config.dark;
+    d.launchDetails = launchDetails();
+    if (detailsMinutes && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) detailsMinutes--;
+    if (detailsMinutes && onMission()) drawMissionDetails(display, d);
+    else FACES[config.face].draw(display, d);
 
     // Buzz once, ten minutes before launch.
     if (d.launchUtc > d.utc && d.launchUtc - d.utc <= 600 && buzzedForLaunch != d.launchUtc) {
@@ -56,35 +64,71 @@ public:
   void handleButtonPress() override {
     uint64_t button = esp_sleep_get_ext1_wakeup_status();
     if (guiState != WATCHFACE_STATE || (button & MENU_BTN_MASK)) {
+      detailsMinutes = 0;
       Watchy::handleButtonPress();
       return;
     }
-    if (button & BACK_BTN_MASK) {
+    // Needed after deep sleep, or the pins always read as released.
+    pinMode(BACK_BTN_PIN, INPUT);
+    pinMode(UP_BTN_PIN, INPUT);
+    pinMode(DOWN_BTN_PIN, INPUT);
+    if (detailsMinutes) {  // any button closes the details
+      detailsMinutes = 0;
+      redraw(true);
+    } else if (button & BACK_BTN_MASK) {
       phoneSync();
+    } else if ((button & UP_BTN_MASK) && heldLong(UP_BTN_PIN)) {
+      config.dark = !config.dark;
+      saveConfig();
+      redraw(false);  // a full refresh, so no ghost of the old colors stays
+    } else if ((button & DOWN_BTN_MASK) && onMission() && heldLong(DOWN_BTN_PIN)) {
+      detailsMinutes = 2;
+      redraw(true);
     } else if (button & (UP_BTN_MASK | DOWN_BTN_MASK)) {
       int step = (button & DOWN_BTN_MASK) ? 1 : FACE_COUNT - 1;
       config.face = (config.face + step) % FACE_COUNT;
       saveConfig();
-      RTC.read(currentTime);
-      showWatchFace(true);
+      redraw(true);
     }
     waitForRelease();
   }
 
-  void message(const char *title, const char *a, const char *b, bool big = false) {
+  void message(const char *title, const char *a, const char *b, bool big = false,
+               const char *footer = nullptr) {
     display.setFullWindow();
-    display.fillScreen(GxEPD_WHITE);
-    display.setTextColor(GxEPD_BLACK);
+    display.fillScreen(config.dark ? GxEPD_BLACK : GxEPD_WHITE);
+    display.setTextColor(config.dark ? GxEPD_WHITE : GxEPD_BLACK);
     display.setFont(&FreeSansBold12pt7b);
     centerText(display, title, 100, 40);
     if (big) display.setFont(&FreeSansBold24pt7b);
     centerText(display, a, 100, 110);
     display.setFont(&FreeSans9pt7b);
-    centerText(display, b, 100, 160);
+    centerText(display, b, 100, footer ? 150 : 160);
+    if (footer) centerText(display, footer, 100, 185);
     display.display(true);
   }
 
 private:
+  bool onMission() { return FACES[config.face].draw == drawMission; }
+
+  void redraw(bool partial) {
+    RTC.read(currentTime);
+    showWatchFace(partial);
+  }
+
+  // True once the button has been down for HOLD_MS since the watch woke up.
+  // Buzzes, so you know you can let go.
+  bool heldLong(int pin) {
+    while (digitalRead(pin) == HIGH) {
+      if (millis() >= HOLD_MS) {
+        vibMotor(40, 2);
+        return true;
+      }
+      delay(5);
+    }
+    return false;
+  }
+
   void waitForRelease() {  // otherwise a held button wakes the watch again at once
     uint32_t start = millis();
     while (millis() - start < 3000 && (digitalRead(BACK_BTN_PIN) || digitalRead(UP_BTN_PIN) || digitalRead(DOWN_BTN_PIN)))
@@ -99,7 +143,7 @@ static const SyncHooks HOOKS = {
     .showCode = [](uint32_t code) {
       char text[8];
       snprintf(text, sizeof(text), "%06lu", (unsigned long)code);
-      watch.message("Phone sync", text, "Back to cancel", true);
+      watch.message("Phone sync", text, "Back to cancel", true, "Version " FW_VERSION);
     },
     .showMessage = [](const char *a, const char *b) { watch.message("Phone sync", a, b); },
     .setTime = [](uint32_t utc, int16_t tz) {

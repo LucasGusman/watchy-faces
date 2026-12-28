@@ -1,6 +1,6 @@
 // Run: node app/test.mjs
 import assert from 'node:assert/strict';
-import { Watch, KIND, PHOTO_SIZE, toBlackWhite, packPhoto, checkFirmware, nextLaunch, u32 } from './watchy.js';
+import { Watch, KIND, PHOTO_SIZE, toBlackWhite, packPhoto, checkFirmware, nextLaunch, u32, launchDetails, getFirmware, firmwareBoard } from './watchy.js';
 
 // Packing: known pixels land in the right bits
 const bits = new Uint8Array(40000);
@@ -66,4 +66,25 @@ const later = new Date(Date.now() + 9e7).toISOString();
 const l = await nextLaunch(async () => ({ ok: true, status: 200, json: async () => ({ results: [
   { name: 'vague', net: later, net_precision: { id: 7 } }, { name: 'firm', net: later, net_precision: { id: 1 } }] }) }));
 assert.equal(l.name, 'firm');
+assert.equal(l.details, '\n\n\n\n');  // nothing known, still five lines
+// Launch details stay plain, short and in order
+const full = launchDetails({ rocket: { configuration: { full_name: 'Atlas V N22' } }, launch_service_provider: { name: 'Société ' + 'x'.repeat(200) },
+  pad: { name: 'Space Launch Complex 41', location: { name: 'Cape Canaveral SFS, FL, USA' } }, mission: { type: 'Human Exploration', orbit: { abbrev: 'LEO' } }, status: { name: 'To Be\nConfirmed' } });
+assert.deepEqual(full.split('\n').map(t => t.slice(0, 23)), ['Atlas V N22', 'Societe ' + 'x'.repeat(15), 'SLC-41, Canaveral', 'LEO Human Exploration', 'To Be Confirmed']);
+assert.ok(new TextEncoder().encode(launchDetails({ rocket: { configuration: { full_name: 'x'.repeat(99) } }, launch_service_provider: { name: 'x'.repeat(99) }, pad: { name: 'x'.repeat(99) }, mission: { type: 'x'.repeat(99) }, status: { name: 'x'.repeat(99) } })).length <= 160);
+assert.equal(launchDetails({ pad: { name: 'Launch Complex 39A', location: { name: 'Kennedy Space Center, FL, USA' } } }).split('\n')[2], 'LC-39A, Kennedy');
+await w.setDetails(full);
+assert.equal(f.log.cmds.at(-1)[0], 0x13); assert.equal(new TextDecoder().decode(new Uint8Array(f.log.cmds.at(-1).slice(1))), full);
+// Versions: a good download, a damaged one, one for another board, and a 1.0 watch that reports no board
+const fw = new Uint8Array(4000); fw[0] = 0xE9; fw.set(new TextEncoder().encode('{"board":"v20","version":"9","'), 900);
+const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', fw)).toString('hex'), v = { version: '9', board: 'v20', file: 'x.bin', size: 4000, sha256 };
+const serve = bytes => async () => ({ ok: true, arrayBuffer: async () => bytes.slice().buffer });
+assert.equal(firmwareBoard(fw), 'v20');
+assert.deepEqual(await getFirmware(v, { board: 'v20' }, serve(fw)), fw);
+assert.deepEqual(await getFirmware(v, {}, serve(fw)), fw);
+const hurt = fw.slice(); hurt[2000] ^= 1;
+await assert.rejects(getFirmware(v, {}, serve(hurt)), /damaged/);
+await assert.rejects(getFirmware(v, {}, serve(fw.slice(0, 3000))), /damaged/);
+await assert.rejects(getFirmware(v, { board: 'v15' }, serve(fw)), /v20 board/);
+assert.throws(() => checkFirmware(fw, { board: 'v15' }), /v20 board/);
 console.log('All app tests passed');

@@ -2,7 +2,7 @@
 export const PHOTO_SIZE = 5008;
 const id = n => `7a1e000${n}-5c4b-4d1f-9b6e-2f0c6d3a9e10`;
 export const SERVICE = id(1);
-const OP = { AUTH: 0x01, FACE: 0x10, TIME: 0x11, LAUNCH: 0x12, BEGIN: 0x20, END: 0x21, ABORT: 0x22, CLOSE: 0x30, DATA: 0x40 };
+const OP = { AUTH: 0x01, FACE: 0x10, TIME: 0x11, LAUNCH: 0x12, DETAILS: 0x13, BEGIN: 0x20, END: 0x21, ABORT: 0x22, CLOSE: 0x30, DATA: 0x40 };
 export const KIND = { PHOTO: 1, FIRMWARE: 2 };
 const ERRORS = {
   1: 'Enter the code first.', 2: 'The watch did not accept that data.', 3: 'The transfer got out of step. Try again.',
@@ -38,10 +38,55 @@ export function packPhoto(bits, { style = 2, x = 100, y = 160, white = false } =
   return out;
 }
 
-export function checkFirmware(bytes) {
+export function checkFirmware(bytes, info = {}) {
   if (bytes.length < 1024 || bytes[0] !== 0xE9) throw new Error('Choose the file named firmware.bin.');
   if (bytes[12] !== 0 || bytes[13] !== 0) throw new Error('That firmware is for a different chip.');
   if (bytes.length > 0x1E0000) throw new Error('That firmware is too big for wireless updates (limit 1.9 MB).');
+  const board = firmwareBoard(bytes);
+  if (board && info.board && board !== info.board) throw new Error(`That firmware is for a ${board} board. This watch is ${info.board}.`);
+}
+
+// Firmware since 1.1 carries this text, so a file for the wrong board can be refused.
+export function firmwareBoard(bytes) {
+  const text = new TextDecoder('latin1').decode(bytes);
+  return /"board":"(v\d+)","version":/.exec(text)?.[1] ?? null;
+}
+
+export async function loadVersions(fetcher = fetch) {
+  const r = await fetcher('versions.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error('The version list could not be loaded.');
+  return r.json();
+}
+
+// Downloads one version and makes sure it is complete and fits this watch.
+export async function getFirmware(v, info = {}, fetcher = fetch) {
+  if (info.board && info.board !== v.board) throw new Error(`That version is for a ${v.board} board. This watch is ${info.board}.`);
+  const r = await fetcher(v.file, { cache: 'no-store' });
+  if (!r.ok) throw new Error('The download failed. Try again.');
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (bytes.length !== v.size || sum !== v.sha256) throw new Error('The download was damaged. Try again.');
+  checkFirmware(bytes, info);
+  return bytes;
+}
+
+// The watch's fonts only have plain ASCII letters.
+export function ascii(text, max) {
+  return (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^ -~]/g, ' ').trim().slice(0, max);
+}
+
+// "Space Launch Complex 41" at Cape Canaveral SFS becomes "SLC-41, Canaveral", so it fits.
+function pad(p) {
+  const name = (p?.name ?? '').replace(/^Space Launch Complex /, 'SLC-').replace(/^Launch Complex /, 'LC-');
+  const place = (p?.location?.name ?? '').split(',')[0].replace(/^Cape | (SFS|SFB|Space).*$/g, '');
+  return [name, place].filter(Boolean).join(', ');
+}
+
+// Five lines of at most 31 characters: rocket, company, pad, mission, status.
+export function launchDetails(l) {
+  const m = l.mission;
+  return [l.rocket?.configuration?.full_name, l.launch_service_provider?.name, pad(l.pad),
+    [m?.orbit?.abbrev, m?.type].filter(Boolean).join(' '), l.status?.name].map(t => ascii(t, 31)).join('\n');
 }
 
 export class Watch {
@@ -97,6 +142,8 @@ export class Watch {
     const text = [...name].slice(0, 47).map(c => (c >= ' ' && c <= '~' ? c.charCodeAt(0) : 32));
     return this.command(OP.LAUNCH, [...u32(date ? Math.round(date.getTime() / 1000) : 0), ...text]);
   }
+  // Needs protocol 2 (firmware 1.1). Send it after setLaunch, which clears old details.
+  setDetails(text) { return this.command(OP.DETAILS, [...new TextEncoder().encode(text)]); }
   close() { return this.command(OP.CLOSE); }
 
   async send(kind, bytes, onProgress = () => {}) {
@@ -121,12 +168,12 @@ export class Watch {
 
 // Next Florida launch with a time known to the hour or better. Launch Library 2, free tier.
 export async function nextLaunch(fetcher = fetch) {
-  const r = await fetcher('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?location__ids=12,27&limit=10&mode=list');
+  const r = await fetcher('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?location__ids=12,27&limit=10&mode=normal');
   if (r.status === 429) throw new Error('Too many launch lookups. Try again in an hour.');
   if (!r.ok) throw new Error('Launch lookup failed.');
   const now = Date.now();
   const l = (await r.json()).results.find(l => l.net_precision?.id <= 2 && Date.parse(l.net) > now);
   if (!l) throw new Error('No Florida launch has a firm time yet.');
   // "Falcon 9 Block 5 | Starlink 10-42" becomes "Starlink 10-42", which fits the watch
-  return { name: l.name.split('|').pop().trim() || l.name, date: new Date(l.net), status: l.status?.name ?? '' };
+  return { name: l.name.split('|').pop().trim() || l.name, date: new Date(l.net), details: launchDetails(l) };
 }

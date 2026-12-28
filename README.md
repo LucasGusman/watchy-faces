@@ -2,7 +2,13 @@
 
 Four watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
 
-**Status:** compiles for both versions; faces checked as PC previews; phone page tested against a simulated watch. The v2.0 build runs on a real watch: screen, buttons, clock and battery reading work, and so do face switching, pictures, countdowns and a wireless firmware update from Chrome on a PC. Face switching and pictures also work from an Android phone. **Interrupted updates and battery life are not yet checked.** Use a USB-A to USB-C data cable; C-to-C did not work.
+**Status:** v1.1 runs on a real v2.0 watch. Checked there: buttons and holds, dark mode, launch details, clock, battery reading, phone sync from Android, installing from the version list, and going back to 1.0.0 and forward again with settings kept. Not checked: interrupted updates, battery life, and the v1.5 build on a watch. Use a USB-A to USB-C data cable; C-to-C did not work.
+
+| Light | Dark |
+|---|---|
+| ![Faces in light mode](docs/faces-light.png) | ![Faces in dark mode](docs/faces-dark.png) |
+
+The last column is the launch details screen. The rows are test cases, including names that are too long on purpose.
 
 ## Commands (PowerShell, in this folder)
 
@@ -15,6 +21,7 @@ Four watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and 
 | Same, for v1.5 | add `-e watchy_v15` |
 | Preview all faces | `.venv\Scripts\python tools\preview\preview.py` |
 | Test the phone page | `node app\test.mjs` |
+| Test the saved settings | `.venv\Scripts\python tools\test\run.py` |
 | Serve the phone page | `.venv\Scripts\python -m http.server 8765 --bind 127.0.0.1 --directory app` |
 
 To put the original firmware back:
@@ -25,12 +32,19 @@ To put the original firmware back:
 
 ## Buttons
 
-On a face: **Up/Down** change face, **Back** opens phone sync, **Menu** opens the standard menu.
+| On a face | Press | Hold until it buzzes |
+|---|---|---|
+| Up | Previous face | Dark or light mode, all faces |
+| Down | Next face | Launch details (Mission Clock only) |
+| Back | Phone sync | Same as a press |
+| Menu | Standard menu | Same as a press |
+
+Any button closes the launch details. They also close by themselves within two minutes.
 
 ## Add a face
 
 1. Copy `src/faces/minimal.cpp` and rename its function.
-2. In `src/faces/faces.h`, declare it and add it to `FACES`.
+2. In `src/faces/faces.h`, declare it and add it to `FACES`. Draw with `ink(d)` and `paper(d)` so dark mode works.
 3. Preview, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
 
 ## Where things are
@@ -39,7 +53,8 @@ On a face: **Up/Down** change face, **Back** opens phone sync, **Menu** opens th
 - `src/sync/` Bluetooth, see `PROTOCOL.md`
 - `src/store.*` saved settings and picture
 - `app/` phone page, live at https://lucasgusman.github.io/watchy-faces/
-- `tools/` preview, backup, map generator
+- `tools/` preview, tests, backup, map generator, version pins
+- `docs/IDEAS.md` what could come next
 
 ## Versions
 

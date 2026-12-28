@@ -6,3 +6,5 @@ tools/preview/out/
 tools/preview/build/
 __pycache__/
 site/
+src/version.h
+tools/test/build/
