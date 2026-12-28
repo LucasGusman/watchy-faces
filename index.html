@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchy faces</title>
+<style>
+  :root { color-scheme: light dark; --bg:#e9ebe6; --card:#f8f9f5; --ink:#161a16; --dim:#5b635b; --line:#c5cac1; --go:#16543a; --goink:#fff; --bad:#a32b18; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121512; --card:#1c201c; --ink:#edf0ea; --dim:#9da69c; --line:#394039; --go:#8fd3b0; --goink:#0c2117; --bad:#ff9a86; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui, sans-serif; }
+  main { max-width:480px; margin:auto; padding:20px 16px 48px; }
+  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 12px; }
+  p { margin:0 0 12px; } .dim { color:var(--dim); font-size:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:16px; }
+  button, input, select { font:inherit; color:inherit; min-height:44px; border-radius:8px; border:1px solid var(--line); background:var(--bg); padding:8px 12px; }
+  button { cursor:pointer; } button.go { background:var(--go); color:var(--goink); border-color:var(--go); font-weight:600; width:100%; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:3px solid var(--go); outline-offset:2px; }
+  label { display:block; margin-bottom:12px; } label > span { display:block; font-size:14px; color:var(--dim); margin-bottom:4px; }
+  label.check { display:flex; align-items:center; gap:10px; min-height:44px; margin:0; } .check input { min-height:0; width:20px; height:20px; }
+  input:not([type=checkbox]), select { width:100%; } input[type=range] { padding:0; accent-color:var(--go); }
+  #faces { display:grid; grid-template-columns:1fr 1fr; gap:8px; } #faces button[aria-pressed=true] { background:var(--go); color:var(--goink); border-color:var(--go); }
+  .watch { width:232px; margin:0 auto 16px; padding:16px; border-radius:22px; background:#1b1d1b; } canvas { display:block; width:200px; height:200px; image-rendering:pixelated; touch-action:none; background:#fff; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #say { position:sticky; bottom:12px; margin-top:16px; padding:12px 16px; border-radius:10px; background:var(--ink); color:var(--bg); } #say:empty { display:none; } #say.bad { background:var(--bad); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Watchy faces</h1>
+  <p class="dim" id="state">Press Back on the watch to open phone sync, then connect.</p>
+
+  <section id="connectBox">
+    <button class="go" id="connect">Connect to watch</button>
+    <form id="codeForm" hidden>
+      <label><span>Code shown on the watch</span><input id="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button class="go">Unlock</button>
+    </form>
+    <button class="go" id="done" hidden>Done, show the face</button>
+  </section>
+
+  <section><h2>Face</h2><div id="faces"><p class="dim" style="grid-column:1/-1;margin:0">Connect to see the faces.</p></div></section>
+
+  <section>
+    <h2>Your own image</h2>
+    <div class="watch"><canvas id="view" width="200" height="200" aria-label="Preview of the image on the watch"></canvas></div>
+    <label><span>Image</span><input type="file" id="image" accept="image/*"></label>
+    <label><span>Brightness</span><input type="range" id="bright" min="-100" max="100" value="0"></label>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="dither" checked> Dither</label>
+      <label class="check"><input type="checkbox" id="fit"> Show whole image</label>
+    </div>
+    <div class="row">
+      <label><span>Time</span><select id="style"><option value="2">Large</option><option value="1">Small</option><option value="0">Hidden</option></select></label>
+      <label><span>Time color</span><select id="color"><option value="0">Black</option><option value="1">White</option></select></label>
+    </div>
+    <p class="dim">Tap the preview to move the time.</p>
+    <button class="go" id="sendImage" disabled>Send image</button>
+  </section>
+
+  <section>
+    <h2>Launch countdown</h2>
+    <button id="find">Find next Florida launch</button>
+    <p class="dim" style="margin-top:12px">Data from The Space Devs. Times can slip, so sync again before launch day.</p>
+    <label><span>Name</span><input id="launchName" maxlength="47"></label>
+    <label><span>Liftoff, your local time</span><input type="datetime-local" id="launchTime"></label>
+    <button class="go" id="sendLaunch" disabled>Send countdown</button>
+  </section>
+
+  <section>
+    <h2>Update firmware</h2>
+    <p class="dim">For faces written in C++. Choose <code>.pio/build/watchy_v20/firmware.bin</code>. Keep the watch close until it restarts.</p>
+    <label><span>Firmware file</span><input type="file" id="fw" accept=".bin"></label>
+    <button class="go" id="sendFw" disabled>Install update</button>
+  </section>
+  <div id="say" role="status"></div>
+</main>
+<script type="module">
+import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch } from './watchy.js';
+const $ = q => document.getElementById(q);
+const ctx = $('view').getContext('2d', { willReadFrequently: true });
+let watch, info = null, ready = false, working = false, picture = null, bits = null, timeX = 100, timeY = 165;
+
+function say(text, bad = false) { $('say').textContent = text; $('say').className = bad ? 'bad' : ''; }
+function refresh() {
+  const on = ready && !working;
+  $('done').disabled = !on;
+  $('sendImage').disabled = !on || !bits;
+  $('sendLaunch').disabled = !on;
+  $('sendFw').disabled = !on || !$('fw').files.length;
+  document.querySelectorAll('#faces button').forEach(b => b.disabled = !on);
+}
+async function act(start, job, finished) {
+  if (working) return;
+  working = true; refresh(); say(start);
+  try { await job(); say(finished); } catch (e) { say(e.name === 'NotFoundError' ? 'No watch chosen.' : e.message, true); }
+  working = false; refresh();
+}
+function lost() {
+  ready = false; $('done').hidden = true; $('connect').hidden = false; $('codeForm').hidden = true;
+  $('state').textContent = 'Not connected. Press Back on the watch to open phone sync.'; refresh();
+}
+function showFaces() {
+  $('faces').replaceChildren(...info.faces.map((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name; b.setAttribute('aria-pressed', i === info.face);
+    b.onclick = () => act('Switching...', () => choose(name), `${name} is on. Tap Done to see it.`);
+    return b;
+  }));
+}
+async function choose(name) {
+  const i = info.faces.indexOf(name);
+  if (i < 0) return;
+  await watch.setFace(i); info.face = i; showFaces();
+}
+$('done').onclick = () => act('Closing...', () => watch.close(), 'Done. Press Back on the watch to sync again.');
+$('connect').onclick = () => {
+  if (!navigator.bluetooth) return say('This browser has no Web Bluetooth. Use Chrome on Android, over https.', true);
+  act('Connecting...', async () => {
+    watch = new Watch(lost); await watch.connect(navigator.bluetooth);
+    $('connect').hidden = true; $('codeForm').hidden = false; $('code').value = ''; $('code').focus();
+  }, 'Connected. Type the code from the watch.');
+};
+$('codeForm').onsubmit = e => {
+  e.preventDefault();
+  act('Checking...', async () => {
+    await watch.auth($('code').value);
+    await watch.setTime();
+    info = await watch.info();
+    ready = true; $('codeForm').hidden = true; $('done').hidden = false; showFaces();
+    $('state').textContent = `Connected. Watch battery about ${info.battery}%.`;
+  }, 'Ready. The watch clock is set.');
+};
+
+function redraw() {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 200, 200);
+  if (picture) {
+    const { width: w, height: h } = picture, k = $('fit').checked ? Math.min(200 / w, 200 / h) : Math.max(200 / w, 200 / h);
+    ctx.drawImage(picture, (200 - w * k) / 2, (200 - h * k) / 2, w * k, h * k);
+    const img = ctx.getImageData(0, 0, 200, 200), add = Number($('bright').value), gray = new Float32Array(40000);
+    for (let i = 0; i < 40000; i++) gray[i] = .299 * img.data[i * 4] + .587 * img.data[i * 4 + 1] + .114 * img.data[i * 4 + 2] + add;
+    bits = toBlackWhite(gray, { dither: $('dither').checked });
+    for (let i = 0; i < 40000; i++) img.data.fill(bits[i] * 255, i * 4, i * 4 + 3);
+    ctx.putImageData(img, 0, 0);
+  }
+  const style = Number($('style').value);
+  if (style) {  // close to the watch's own font, not identical
+    const now = new Date(), text = [now.getHours(), now.getMinutes()].map(n => String(n).padStart(2, '0')).join(':'), white = $('color').value === '1';
+    ctx.font = `bold ${style === 2 ? 46 : 34}px Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = white ? '#000' : '#fff'; ctx.fillStyle = white ? '#fff' : '#000';
+    const y = timeY + (style === 2 ? 17 : 12); ctx.strokeText(text, timeX, y); ctx.fillText(text, timeX, y);
+  }
+  refresh();
+}
+$('image').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { picture = await createImageBitmap(f); say(''); redraw(); } catch { say('That image could not be opened.', true); }
+};
+['bright', 'dither', 'fit', 'style', 'color'].forEach(k => $(k).oninput = redraw);
+$('view').onclick = e => {
+  const r = $('view').getBoundingClientRect(), at = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+  timeX = at((e.clientX - r.left) / r.width * 200, 65, 135); timeY = at((e.clientY - r.top) / r.height * 200, 20, 180); redraw();
+};
+$('sendImage').onclick = () => act('Sending image...', async () => { await watch.send(KIND.PHOTO,
+  packPhoto(bits, { style: Number($('style').value), x: timeX, y: timeY, white: $('color').value === '1' }),
+  p => say(`Sending image... ${Math.round(p * 100)}%`)); await choose('Phone Face'); }, 'Image saved. Tap Done to see it.');
+
+const localValue = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+$('find').onclick = () => act('Looking up launches...', async () => {
+  const l = await nextLaunch(); $('launchName').value = l.name.slice(0, 47); $('launchTime').value = localValue(l.date);
+}, 'Found one. Check it, then send.');
+$('sendLaunch').onclick = () => act('Sending...', async () => {
+  const t = new Date($('launchTime').value);
+  if (isNaN(t)) throw new Error('Choose a liftoff time first.');
+  await watch.setLaunch(t, $('launchName').value.trim() || 'Launch');
+  await choose('Mission Clock');
+}, 'Countdown saved. Tap Done to see it.');
+
+$('fw').onchange = refresh;
+$('sendFw').onclick = () => act('Checking the file...', async () => {
+  const bytes = new Uint8Array(await $('fw').files[0].arrayBuffer());
+  checkFirmware(bytes);
+  await watch.send(KIND.FIRMWARE, bytes, p => say(`Installing... ${Math.round(p * 100)}%`));
+}, 'Installed. The watch is restarting.');
+redraw();
+</script>
+</body>
+</html>
