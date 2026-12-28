@@ -2,7 +2,7 @@
 
 Four watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
 
-**Status:** v1.0.0 runs on a real v2.0 watch: buttons, clock, battery reading, and Bluetooth sync from a PC and an Android phone. **v1.1 (dark mode, launch details, version list) is not yet tested on the watch.** Interrupted updates, battery life and the v1.5 build are not tested on a watch either. Use a USB-A to USB-C data cable; C-to-C did not work.
+**Status:** v1.1 runs on a real v2.0 watch. Checked there: buttons and holds, dark mode, launch details, clock, battery reading, phone sync from Android, installing from the version list, and going back to 1.0.0 and forward again with settings kept. Not checked: interrupted updates, battery life, and the v1.5 build on a watch. Use a USB-A to USB-C data cable; C-to-C did not work.
 
 | Light | Dark |
 |---|---|
