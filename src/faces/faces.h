@@ -29,13 +29,20 @@ struct FaceData {
   const char *launchName;
   int tzMinutes;            // local time minus UTC
   const uint8_t *photo;     // PHOTO_SIZE bytes, or nullptr
+  bool dark;                // hold Up to switch
+  const char *launchDetails;  // rocket, company, pad, mission, status: one per line. "" = none
 };
+
+// Draw with these two instead of BLACK and WHITE, and dark mode just works.
+inline uint16_t ink(const FaceData &d) { return d.dark ? WHITE : BLACK; }
+inline uint16_t paper(const FaceData &d) { return d.dark ? BLACK : WHITE; }
 
 typedef void (*FaceFn)(Adafruit_GFX &g, const FaceData &d);
 struct Face { const char *name; FaceFn draw; };
 
 void drawMinimal(Adafruit_GFX &g, const FaceData &d);
 void drawMission(Adafruit_GFX &g, const FaceData &d);
+void drawMissionDetails(Adafruit_GFX &g, const FaceData &d);  // hold Down on Mission Clock
 void drawTerminator(Adafruit_GFX &g, const FaceData &d);
 void drawPhoto(Adafruit_GFX &g, const FaceData &d);
 
@@ -52,5 +59,6 @@ static const int FACE_COUNT = sizeof(FACES) / sizeof(FACES[0]);
 extern const char *const DAYS[7];
 extern const char *const MONTHS[12];
 void centerText(Adafruit_GFX &g, const char *text, int centerX, int baselineY);
+void fitText(Adafruit_GFX &g, char *text, int width);  // cuts the end off until it fits
 void drawBattery(Adafruit_GFX &g, int x, int y, int percent, uint16_t color);
 void splitUtc(uint32_t t, int &month, int &day, int &hour, int &minute);

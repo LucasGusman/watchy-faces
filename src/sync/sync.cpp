@@ -4,6 +4,7 @@
 #include "sync.h"
 #include "../faces/faces.h"
 #include "../store.h"
+#include "../version.h"
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <esp_ota_ops.h>
@@ -17,7 +18,7 @@
 #define UUID_INFO "7a1e0005-5c4b-4d1f-9b6e-2f0c6d3a9e10"
 
 enum Op : uint8_t {
-  OP_AUTH = 0x01, OP_SET_FACE = 0x10, OP_SET_TIME = 0x11, OP_SET_LAUNCH = 0x12,
+  OP_AUTH = 0x01, OP_SET_FACE = 0x10, OP_SET_TIME = 0x11, OP_SET_LAUNCH = 0x12, OP_SET_DETAILS = 0x13,
   OP_BEGIN = 0x20, OP_END = 0x21, OP_ABORT = 0x22, OP_CLOSE = 0x30, OP_DATA = 0x40,
 };
 enum Result : uint8_t {
@@ -29,7 +30,7 @@ enum Kind : uint8_t { KIND_NONE = 0, KIND_PHOTO = 1, KIND_FIRMWARE = 2 };
 static const uint32_t IDLE_TIMEOUT = 2 * 60 * 1000;
 static const int MAX_WRONG_CODES = 3;
 
-struct Command { uint8_t len; uint8_t data[80]; };
+struct Command { uint8_t len; uint8_t data[200]; };
 
 static QueueHandle_t queue;
 static SemaphoreHandle_t lock;
@@ -171,8 +172,16 @@ class DataEvents : public NimBLECharacteristicCallbacks {
   }
 };
 
+#ifdef ARDUINO_WATCHY_V15
+#define BOARD "v15"
+#else
+#define BOARD "v20"
+#endif
+
 static void publishInfo(int battery) {
-  String s = "{\"protocol\":1,\"face\":" + String(config.face) + ",\"battery\":" + String(battery) +
+  // The phone page also looks for this exact text inside firmware files, to
+  // refuse one built for the wrong board. Keep board and version together.
+  String s = "{\"board\":\"" BOARD "\",\"version\":\"" FW_VERSION "\",\"protocol\":2,\"face\":" + String(config.face) + ",\"battery\":" + String(battery) +
              ",\"launch\":" + String(config.launchUtc) + ",\"faces\":[";
   for (int i = 0; i < FACE_COUNT; i++) s += String(i ? "," : "") + "\"" + FACES[i].name + "\"";
   s += "]}";
@@ -262,6 +271,18 @@ void runSync(const SyncHooks &hooks) {
       config.launchUtc = u32(d);
       for (int i = 4; i < len; i++) config.launchName[i - 4] = d[i] >= 32 && d[i] < 127 ? d[i] : ' ';
       config.launchName[len - 4] = 0;
+      config.detailsFor = 0;  // details never outlive their launch
+      config.launchDetails[0] = 0;
+      saveConfig();
+      r = DONE;
+      break;
+    }
+    case OP_SET_DETAILS: {
+      if (len < 1 || len >= (int)sizeof(config.launchDetails) || !config.launchUtc) break;
+      for (int i = 0; i < len; i++)
+        config.launchDetails[i] = d[i] == '\n' || (d[i] >= 32 && d[i] < 127) ? d[i] : ' ';
+      config.launchDetails[len] = 0;
+      config.detailsFor = config.launchUtc;
       saveConfig();
       r = DONE;
       break;

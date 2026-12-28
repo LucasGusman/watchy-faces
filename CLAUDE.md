@@ -13,10 +13,10 @@ Firmware for one Watchy v2.0 smartwatch (ESP32, 200x200 black/white e-paper) and
 
 - A plain **Back** press on a face must always open phone sync. Without it, the next update needs a USB cable.
 - Keep `min_spiffs.csv`: it has the second app slot wireless updates need.
-- New fields go at the **end** of `Config` (`src/store.h`), and older saved records must still load.
+- New fields go at the **end** of `Config` (`src/store.h`). Settings must survive installing a newer or an older version; `tools/test/run.py` checks this.
 - The page must keep working with older firmware, because it is what installs newer versions.
 - Faces in `src/faces/` use only Adafruit_GFX, so they can be previewed on a PC. Look at the preview images after every face change.
 
 ## Checks
 
-`node app/test.mjs`, `pio run`, then `python tools/preview/preview.py`.
+`node app/test.mjs`, `pio run`, `python tools/test/run.py`, then `python tools/preview/preview.py`. After a face change, copy the two sheets from `tools/preview/out/` to `docs/`.

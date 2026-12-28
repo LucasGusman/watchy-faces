@@ -13,8 +13,8 @@ bool photoIsValid(const uint8_t *p, int size) {
 
 void drawPhoto(Adafruit_GFX &g, const FaceData &d) {
   if (!d.photo) {
-    g.fillScreen(WHITE);
-    g.setTextColor(BLACK);
+    g.fillScreen(paper(d));
+    g.setTextColor(ink(d));
     g.setFont(&FreeSansBold12pt7b);
     centerText(g, "No image yet", 100, 90);
     g.setFont(&FreeSans9pt7b);
@@ -29,7 +29,8 @@ void drawPhoto(Adafruit_GFX &g, const FaceData &d) {
   char text[8];
   snprintf(text, sizeof(text), "%02d:%02d", d.hour, d.minute);
   g.setFont(style == 2 ? &FreeSansBold24pt7b : &FreeSansBold18pt7b);
-  uint16_t color = d.photo[6] ? WHITE : BLACK;
+  // Dark mode swaps the color of the time and leaves the picture alone.
+  uint16_t color = (d.photo[6] != 0) != d.dark ? WHITE : BLACK;
   int cx = d.photo[4], baseline = d.photo[5] + (style == 2 ? 17 : 12);
   // Outline in the opposite color so the time stays readable on any image.
   g.setTextColor(color == WHITE ? BLACK : WHITE);

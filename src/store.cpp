@@ -3,27 +3,42 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <Preferences.h>
+#include <stddef.h>
 
 RTC_DATA_ATTR Config config;
 static const char *PHOTO = "/photo.bin";
 static const char *PHOTO_TMP = "/photo.tmp";
 
+// "config" is the part firmware 1.0 knows; "more" is everything added since.
+// Each version can read what the others saved, in both directions.
+static const size_t BASE = offsetof(Config, detailsFor);
+static_assert(BASE == 56, "firmware 1.0 saved exactly 56 bytes");
+static uint8_t *more() { return (uint8_t *)&config + BASE; }
+
 void loadConfig() {
   Preferences p;
-  Config saved;
-  config = Config{0, -300, 0, ""};
+  config = Config{};
+  config.tzMinutes = -300;
   p.begin("faces", false);
-  if (p.getBytes("config", &saved, sizeof(saved)) == sizeof(saved)) config = saved;
+  if (p.getBytesLength("config") == BASE) p.getBytes("config", &config, BASE);
+  size_t n = p.getBytesLength("more");
+  if (n > 0 && n <= sizeof(Config) - BASE) p.getBytes("more", more(), n);
   p.end();
   config.launchName[sizeof(config.launchName) - 1] = 0;
+  config.launchDetails[sizeof(config.launchDetails) - 1] = 0;
   if (config.face >= FACE_COUNT) config.face = 0;
 }
 
 void saveConfig() {
   Preferences p;
   p.begin("faces", false);
-  p.putBytes("config", &config, sizeof(config));
+  p.putBytes("config", &config, BASE);
+  p.putBytes("more", more(), sizeof(Config) - BASE);
   p.end();
+}
+
+const char *launchDetails() {
+  return config.launchUtc && config.detailsFor == config.launchUtc ? config.launchDetails : "";
 }
 
 bool loadPhoto(uint8_t *out) {

@@ -24,6 +24,8 @@
   .watch { width:232px; margin:0 auto 16px; padding:16px; border-radius:22px; background:#1b1d1b; } canvas { display:block; width:200px; height:200px; image-rendering:pixelated; touch-action:none; background:#fff; }
   .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   #say { position:sticky; bottom:12px; margin-top:16px; padding:12px 16px; border-radius:10px; background:var(--ink); color:var(--bg); } #say:empty { display:none; } #say.bad { background:var(--bad); }
+  .version { border-top:1px solid var(--line); padding:12px 0; } .version h3 { font-size:16px; margin:0; } .version p { margin:4px 0 10px; white-space:pre-line; overflow-wrap:anywhere; } .version button { width:100%; }
+  summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -70,18 +72,23 @@
   </section>
 
   <section>
-    <h2>Update firmware</h2>
-    <p class="dim">For faces written in C++. Choose <code>.pio/build/watchy_v20/firmware.bin</code>. Keep the watch close until it restarts.</p>
-    <label><span>Firmware file</span><input type="file" id="fw" accept=".bin"></label>
-    <button class="go" id="sendFw" disabled>Install update</button>
+    <h2>Versions</h2>
+    <p class="dim" id="installed">Connect to see which version is on the watch.</p>
+    <div id="versions"><p class="dim">Loading versions...</p></div>
+    <p class="dim">Keep the watch close until it restarts. For Watchy v2.0.</p>
+    <details>
+      <summary>Install from a file</summary>
+      <label><span>Firmware file (firmware.bin)</span><input type="file" id="fw" accept=".bin"></label>
+      <button class="go" id="sendFw" disabled>Install file</button>
+    </details>
   </section>
   <div id="say" role="status"></div>
 </main>
 <script type="module">
-import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch } from './watchy.js';
+import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch, loadVersions, getFirmware } from './watchy.js';
 const $ = q => document.getElementById(q);
 const ctx = $('view').getContext('2d', { willReadFrequently: true });
-let watch, info = null, ready = false, working = false, picture = null, bits = null, timeX = 100, timeY = 165;
+let watch, info = null, ready = false, working = false, picture = null, bits = null, timeX = 100, timeY = 165, versions = [], details = '';
 
 function say(text, bad = false) { $('say').textContent = text; $('say').className = bad ? 'bad' : ''; }
 function refresh() {
@@ -90,7 +97,7 @@ function refresh() {
   $('sendImage').disabled = !on || !bits;
   $('sendLaunch').disabled = !on;
   $('sendFw').disabled = !on || !$('fw').files.length;
-  document.querySelectorAll('#faces button').forEach(b => b.disabled = !on);
+  document.querySelectorAll('#faces button, #versions button').forEach(b => b.disabled = !on);
 }
 async function act(start, job, finished) {
   if (working) return;
@@ -129,7 +136,7 @@ $('codeForm').onsubmit = e => {
     await watch.auth($('code').value);
     await watch.setTime();
     info = await watch.info();
-    ready = true; $('codeForm').hidden = true; $('done').hidden = false; showFaces();
+    ready = true; $('codeForm').hidden = true; $('done').hidden = false; showFaces(); showVersions();
     $('state').textContent = `Connected. Watch battery about ${info.battery}%.`;
   }, 'Ready. The watch clock is set.');
 };
@@ -169,20 +176,42 @@ $('sendImage').onclick = () => act('Sending image...', async () => { await watch
 
 const localValue = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 $('find').onclick = () => act('Looking up launches...', async () => {
-  const l = await nextLaunch(); $('launchName').value = l.name.slice(0, 47); $('launchTime').value = localValue(l.date);
+  const l = await nextLaunch(); $('launchName').value = l.name.slice(0, 47); $('launchTime').value = localValue(l.date); details = l.details;
 }, 'Found one. Check it, then send.');
+// Details belong to the launch that was looked up, not to one typed by hand.
+$('launchName').oninput = $('launchTime').oninput = () => { details = ''; };
 $('sendLaunch').onclick = () => act('Sending...', async () => {
   const t = new Date($('launchTime').value);
   if (isNaN(t)) throw new Error('Choose a liftoff time first.');
   await watch.setLaunch(t, $('launchName').value.trim() || 'Launch');
+  if (details && info.protocol >= 2) await watch.setDetails(details);
   await choose('Mission Clock');
 }, 'Countdown saved. Tap Done to see it.');
 
+async function install(bytes) {
+  await watch.send(KIND.FIRMWARE, bytes, p => say(`Installing... ${Math.round(p * 100)}%`));
+}
+function showVersions() {
+  if (info) $('installed').textContent = `On the watch: ${info.version ?? '1.0.0'}`;
+  const newest = versions.find(v => !v.test);
+  $('versions').replaceChildren(...versions.map(v => {
+    const box = document.createElement('div'), title = document.createElement('h3'), notes = document.createElement('p'), b = document.createElement('button');
+    const on = info && (info.version ?? '1.0.0') === v.version;
+    box.className = 'version'; notes.className = 'dim';
+    title.textContent = v.version + (v.test ? ' (test)' : v === newest ? ' (newest)' : '');
+    notes.textContent = `${v.date}\n${v.notes}`;
+    b.textContent = on ? 'Install again' : 'Install'; b.setAttribute('aria-label', `${b.textContent} ${v.version}`);
+    b.onclick = () => act(`Downloading ${v.version}...`, async () => install(await getFirmware(v, info)), 'Installed. The watch is restarting.');
+    box.append(title, notes, b); return box;
+  }));
+  refresh();
+}
+loadVersions().then(list => { versions = list; showVersions(); }, () => { $('versions').textContent = 'The version list could not be loaded.'; });
 $('fw').onchange = refresh;
 $('sendFw').onclick = () => act('Checking the file...', async () => {
   const bytes = new Uint8Array(await $('fw').files[0].arrayBuffer());
-  checkFirmware(bytes);
-  await watch.send(KIND.FIRMWARE, bytes, p => say(`Installing... ${Math.round(p * 100)}%`));
+  checkFirmware(bytes, info);
+  await install(bytes);
 }, 'Installed. The watch is restarting.');
 redraw();
 </script>

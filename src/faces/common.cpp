@@ -1,4 +1,5 @@
 #include "faces.h"
+#include <string.h>
 
 const char *const DAYS[7] = {"Sunday", "Monday", "Tuesday", "Wednesday",
                              "Thursday", "Friday", "Saturday"};
@@ -12,6 +13,17 @@ void centerText(Adafruit_GFX &g, const char *text, int centerX, int baselineY) {
   g.getTextBounds(text, 0, baselineY, &x, &y, &w, &h);
   g.setCursor(centerX - w / 2 - x, baselineY);
   g.print(text);
+}
+
+void fitText(Adafruit_GFX &g, char *text, int width) {
+  g.setTextWrap(false);
+  for (int n = strlen(text); n > 0; n--) {
+    int16_t x, y;
+    uint16_t w, h;
+    text[n] = 0;
+    g.getTextBounds(text, 0, 50, &x, &y, &w, &h);
+    if (w <= width) return;
+  }
 }
 
 void drawBattery(Adafruit_GFX &g, int x, int y, int percent, uint16_t color) {

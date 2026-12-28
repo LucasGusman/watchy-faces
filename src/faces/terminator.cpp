@@ -1,5 +1,6 @@
 // World map with day and night. Needs no internet: only the time.
-// Day side: black land on white sea. Night side: inverted.
+// Day side: black land on white sea. Night side: inverted. The map looks the same
+// in dark mode, because inverting it would swap day and night.
 #include "faces.h"
 #include "worldmap.h"
 #include <Fonts/FreeSans9pt7b.h>
@@ -31,7 +32,7 @@ void drawTerminator(Adafruit_GFX &g, const FaceData &d) {
   const float rad = M_PI / 180;
   const int top = 50;
   char text[40];
-  g.fillScreen(WHITE);
+  g.fillScreen(paper(d));
 
   float sunLat, sunLon;
   subsolarPoint(d.utc, sunLat, sunLon);
@@ -54,10 +55,10 @@ void drawTerminator(Adafruit_GFX &g, const FaceData &d) {
   g.fillCircle(sx, sy, 5, WHITE);
   g.drawCircle(sx, sy, 5, BLACK);
   g.fillCircle(sx, sy, 2, BLACK);
-  g.drawFastHLine(0, top - 1, SCREEN, BLACK);
-  g.drawFastHLine(0, top + 100, SCREEN, BLACK);
+  g.drawFastHLine(0, top - 1, SCREEN, ink(d));
+  g.drawFastHLine(0, top + 100, SCREEN, ink(d));
 
-  g.setTextColor(BLACK);
+  g.setTextColor(ink(d));
   g.setFont(&FreeSansBold18pt7b);
   snprintf(text, sizeof(text), "%02d:%02d", d.hour, d.minute);
   centerText(g, text, 100, 38);

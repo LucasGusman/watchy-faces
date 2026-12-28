@@ -6,8 +6,8 @@
 
 void drawMinimal(Adafruit_GFX &g, const FaceData &d) {
   char text[32];
-  g.fillScreen(WHITE);
-  g.setTextColor(BLACK);
+  g.fillScreen(paper(d));
+  g.setTextColor(ink(d));
 
   g.setFont(&FreeSansBold12pt7b);
   centerText(g, DAYS[d.weekday], 100, 34);
@@ -25,5 +25,5 @@ void drawMinimal(Adafruit_GFX &g, const FaceData &d) {
   snprintf(text, sizeof(text), "%lu steps", (unsigned long)d.steps);
   g.setCursor(8, 188);
   g.print(text);
-  drawBattery(g, 166, 177, d.batteryPercent, BLACK);
+  drawBattery(g, 166, 177, d.batteryPercent, ink(d));
 }
