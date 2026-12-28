@@ -1,0 +1,8 @@
+.venv/
+.pio/
+.vscode/
+backup/
+tools/preview/out/
+tools/preview/build/
+__pycache__/
+site/

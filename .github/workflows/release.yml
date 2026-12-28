@@ -1,0 +1,38 @@
+# Runs when a version tag is pushed: v1.2.0 is a release, v1.2.0-beta.1 a test
+# version. The tag's message becomes the notes. Then the page is republished.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: node app/test.mjs
+      - run: pip install platformio==6.2.0
+      - run: pio run -e watchy_v20 -e watchy_v15
+      - name: Create the release
+        run: |
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents)' "$TAG" > notes.txt
+          cp .pio/build/watchy_v20/firmware.bin watchy_v20.bin
+          cp .pio/build/watchy_v15/firmware.bin watchy_v15.bin
+          case "$TAG" in *-*) kind=--prerelease ;; *) kind= ;; esac
+          gh release create "$TAG" watchy_v20.bin watchy_v15.bin --verify-tag --title "$TAG" --notes-file notes.txt $kind
+      - run: gh workflow run pages.yml --ref main -f tag="$TAG"

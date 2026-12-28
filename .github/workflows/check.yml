@@ -1,0 +1,37 @@
+# Runs on every pull request: page tests, face previews, both firmware builds.
+name: Check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node app/test.mjs
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { board: [watchy_v20, watchy_v15] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==6.2.0 ziglang==0.17.1 pillow==13.0.0
+      - run: pio run -e ${{ matrix.board }}
+      - if: matrix.board == 'watchy_v20'
+        run: python tools/preview/preview.py
+      - if: matrix.board == 'watchy_v20'
+        uses: actions/upload-artifact@v4
+        with:
+          name: face-previews
+          path: tools/preview/out/*.png
