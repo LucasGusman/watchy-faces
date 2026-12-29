@@ -18,12 +18,12 @@ int main(int argc, char **argv) {
   const char *longName = "Falcon 9 Block 5 | Starlink Group 10-42 extra long";
   const char *details = "Atlas V N22\nUnited Launch Alliance\nSLC-41, Canaveral\nLEO Human Exploration\nTo Be Confirmed";
   const char *longDetails = "Falcon Heavy Expendable Block 5\nNational Aeronautics and Space \nLaunch Complex 39A Kennedy Spac\n\nTo Be Determined, awaiting conf";
-  // year month day weekday hour minute utc battery steps launch name tz photo dark details
+  // year month day weekday hour minute utc battery steps launch name tz photo dark details temperature wifi
   const Scene scenes[] = {
-      {"midnight", {2027, 1, 1, 5, 0, 0, 1798779600, 100, 0, 0, "", -300, nullptr, false, ""}},
-      {"noon_june", {2027, 6, 21, 1, 12, 0, 1813593600, 55, 8421, 1813593600 + 187980, "Starliner-1", -240, photo.data(), false, details}},
-      {"long_date", {2027, 9, 22, 3, 20, 48, 1821660480, 4, 123456, 1821660480 + 60, longName, -240, photo.data(), false, longDetails}},
-      {"after_launch", {2026, 12, 28, 1, 23, 59, 1798520340, 0, 9, 1798520340 - 754, "Atlas V N22", -300, photo.data(), false, ""}},
+      {"midnight", {2027, 1, 1, 5, 0, 0, 1798779600, 100, 0, 0, "", -300, nullptr, false, "", 72, false}},
+      {"noon_june", {2027, 6, 21, 1, 12, 0, 1813593600, 55, 8421, 1813593600 + 187980, "Starliner-1", -240, photo.data(), false, details, 104, true}},
+      {"long_date", {2027, 9, 22, 3, 20, 48, 1821660480, 4, 123456, 1821660480 + 60, longName, -240, photo.data(), false, longDetails, 8, false}},
+      {"after_launch", {2026, 12, 28, 1, 23, 59, 1798520340, 0, 9, 1798520340 - 754, "Atlas V N22", -300, photo.data(), false, "", -12, true}},
   };
   // One extra column after the faces: the launch details screen.
   for (auto &s : scenes)

@@ -1,6 +1,6 @@
 # Watchy starter
 
-Four watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
+Five watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
 
 **Status:** v1.1 runs on a real v2.0 watch. Checked there: buttons and holds, dark mode, launch details, clock, battery reading, phone sync from Android, installing from the version list, and going back to 1.0.0 and forward again with settings kept. Not checked: interrupted updates, battery life, and the v1.5 build on a watch. Use a USB-A to USB-C data cable; C-to-C did not work.
 
@@ -60,4 +60,4 @@ Any button closes the launch details. They also close by themselves within two m
 
 Each version is a Git tag. Pushing a tag builds the firmware, creates a [release](https://github.com/LucasGusman/watchy-faces/releases) and republishes the phone page. Tags like `v1.1.0-beta.1` are test versions. `v1.0.0` is the first version that ran on the watch.
 
-World map: Natural Earth (public domain). Launch data: The Space Devs.
+Watchy Original face: from the [Watchy library](https://github.com/sqfmi/Watchy) by SQFMI, MIT license. World map: Natural Earth (public domain). Launch data: The Space Devs.
