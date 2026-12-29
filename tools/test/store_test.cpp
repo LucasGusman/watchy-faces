@@ -12,7 +12,7 @@ void drawMinimal(Adafruit_GFX &, const FaceData &) {}
 void drawMission(Adafruit_GFX &, const FaceData &) {}
 void drawTerminator(Adafruit_GFX &, const FaceData &) {}
 void drawPhoto(Adafruit_GFX &, const FaceData &) {}
-void drawOriginal(Adafruit_GFX &, const FaceData &) {}
+void drawStarfield(Adafruit_GFX &, const FaceData &) {}
 bool photoIsValid(const uint8_t *, int) { return false; }
 
 struct ConfigV1 { uint8_t face; int16_t tzMinutes; uint32_t launchUtc; char launchName[48]; };  // firmware 1.0

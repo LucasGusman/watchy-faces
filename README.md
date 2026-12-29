@@ -60,4 +60,4 @@ Any button closes the launch details. They also close by themselves within two m
 
 Each version is a Git tag. Pushing a tag builds the firmware, creates a [release](https://github.com/LucasGusman/watchy-faces/releases) and republishes the phone page. Tags like `v1.1.0-beta.1` are test versions. `v1.0.0` is the first version that ran on the watch.
 
-Watchy Original face: from the [Watchy library](https://github.com/sqfmi/Watchy) by SQFMI, MIT license. World map: Natural Earth (public domain). Launch data: The Space Devs.
+Starfield face: artwork from [watchy-starfield](https://github.com/Prokuon/watchy-starfield) by Prokuon, MIT license. World map: Natural Earth (public domain). Launch data: The Space Devs.
