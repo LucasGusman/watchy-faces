@@ -152,7 +152,7 @@ function showGallery() {
     b.append(pic, title);
     if (ready && name === info.faces[info.face]) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = 'On the watch'; b.append(sub); }
     b.dataset.face = name; b.setAttribute('aria-pressed', name === look);
-    b.onclick = () => { look = name; showGallery(); const again = tile(name); again.focus({ preventScroll: true }); again.scrollIntoView({ block: 'nearest' }); };
+    b.onclick = () => { look = name; showGallery(); const again = tile(name); again.focus({ preventScroll: true }); bringUp(again); };
     return b;
   }));
   $('chosenName').textContent = look; $('large').setAttribute('aria-label', `Preview of ${look}`);
@@ -160,6 +160,10 @@ function showGallery() {
   $('star').hidden = !watchStars;
   $('star').innerHTML = STAR; $('star').setAttribute('aria-label', `${look} in the Up and Down rotation`); $('star').setAttribute('aria-pressed', starred(look));
   $('chosenText').textContent = !watchStars ? '' : starred(look) ? 'Starred for Up, Down' : 'Not starred';
+}
+function bringUp(b) {  // scrolls just enough to show this face above the panel
+  $('grid').style.setProperty('--dock', `${$('dock').offsetHeight + 16}px`);
+  b.scrollIntoView({ block: 'nearest' });
 }
 const tile = name => [...$('grid').children].find(b => b.dataset.face === name);
 $('star').onclick = () => {
@@ -342,7 +346,7 @@ function route() {  // a real address, so the phone's Back button works
   $('versionsScreen').hidden = !on; $('gallery').hidden = !choosing; $('top').hidden = choosing;
   $('editor').hidden = on || choosing; $('deviceArrow').hidden = on;
   scrollTo(0, 0); refresh();
-  if (choosing) { look = face; filter = 'All'; if (faces.length) showGallery(); tile(face)?.scrollIntoView({ block: 'nearest' }); $('galleryTitle').focus({ preventScroll: true }); }
+  if (choosing) { look = face; filter = 'All'; if (faces.length) showGallery(); if (tile(face)) bringUp(tile(face)); $('galleryTitle').focus({ preventScroll: true }); }
   else { opened = false; if (was) $('pick').focus({ preventScroll: true }); }
 }
 $('device').onclick = () => { location.hash = '#versions'; };
