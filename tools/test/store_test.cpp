@@ -48,10 +48,45 @@ int main() {
   loadConfig();
   CHECK(config.dark && config.launchUtc == 1900000000 && !launchDetails()[0]);
 
+  // Favorites: all faces at first, then only the chosen ones, wrapping both ways
+  Preferences().putBytes("config", &old, sizeof(old));
+  flash.erase("favorites");
+  loadConfig();
+  CHECK(favoriteFaces() == 0b11111 && nextFace(4, 1) == 0 && nextFace(0, -1) == 4 && nextFace(1, 1) == 2);
+  CHECK(flash["favorites"].size() == 4);  // remembered at once, so later faces start unstarred
+  CHECK(!setFavoriteFaces(0) && !setFavoriteFaces(0b100001) && favoriteFaces() == 0b11111);
+  CHECK(setFavoriteFaces(0b10011));
+  CHECK(nextFace(1, 1) == 4 && nextFace(4, 1) == 0 && nextFace(0, -1) == 4 && nextFace(4, -1) == 1);
+  CHECK(nextFace(2, 1) == 4 && nextFace(2, -1) == 1 && nextFace(3, 1) == 4);  // from an unstarred face
+  config.dark = 1;
+  saveConfig();
+  config = Config{};
+  loadConfig();
+  CHECK(favoriteFaces() == 0b10011 && config.dark);
+
+  // 1.3 -> 1.2 -> 1.3: 1.2 accepts at most 168 bytes of "more", and writes only its own two keys
+  CHECK(Preferences().getBytesLength("more") == 168);
+  std::vector<uint8_t> more12(168);
+  CHECK(Preferences().getBytes("more", more12.data(), 168) == 168 && more12[4] == 1);  // dark mode survives
+  Preferences().putBytes("more", more12.data(), 168);
+  loadConfig();
+  CHECK(favoriteFaces() == 0b10011 && config.dark);
+
+  CHECK(setFavoriteFaces(0b00100));  // only one
+  CHECK(nextFace(2, 1) == 2 && nextFace(2, -1) == 2 && nextFace(0, 1) == 2);
+
+  // Installed over a version with more faces, where only a newer face was starred
+  uint32_t newer = 1u << 9;
+  Preferences().putBytes("favorites", &newer, sizeof(newer));
+  loadConfig();
+  CHECK(favoriteFaces() == 0b11111);
+  saveConfig();
+  CHECK(flash["favorites"][1] == 2);  // and the newer version gets its star back
+
   // A later version saved more than this one knows
   std::vector<uint8_t> tooBig(4000, 1);
   Preferences().putBytes("more", tooBig.data(), tooBig.size());
   loadConfig();
-  CHECK(config.launchUtc == 1900000000 && !config.dark);
+  CHECK(config.launchUtc == 1800000000 && !config.dark);
   printf("Settings tests passed\n");
 }

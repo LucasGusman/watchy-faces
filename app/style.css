@@ -56,11 +56,14 @@ h1 svg { height:clamp(15px, 4.9vw, 20px); width:auto; fill:var(--text); } h1 .b 
 #pick { width:100%; min-height:56px; padding:10px 16px; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; background:var(--panel); border:1px solid var(--line); text-align:left; }
 #pick .label { font:.9375rem Roboto, "Segoe UI", sans-serif; color:var(--dim); } #pick .name { margin-left:auto; }
 #faces { padding:6px; gap:0; }
-#faces button { display:flex; align-items:center; gap:14px; min-height:66px; padding:8px 10px; text-align:left; border-top:1px solid #43364c; border-radius:0; }
-#faces button:first-child { border-top:0; }
+#starHint { margin:0; padding:10px; }
+#faces .row { display:flex; border-top:1px solid #43364c; } #starHint[hidden] + div .row:first-child { border-top:0; }
+#faces button { flex:1; min-width:0; display:flex; align-items:center; gap:14px; min-height:66px; padding:8px 10px; text-align:left; border-radius:0; }
+#faces .star { flex:none; width:56px; margin:8px 0; min-height:50px; padding:0; justify-content:center; border-left:1px solid #43364c; }
+.star svg { width:26px; height:26px; fill:none; stroke:var(--dim); stroke-width:1.6; stroke-linejoin:round; } .star[aria-pressed=true] svg { fill:var(--go); stroke:var(--go); }
 #faces canvas, #faces .none { flex:none; width:50px; height:50px; border:2px solid #0c0b12; background:var(--raised); display:grid; place-items:center; color:var(--dim); }
 #faces .sub { display:block; font:.8125rem Roboto, "Segoe UI", sans-serif; color:var(--dim); }
-#faces [aria-pressed=true] { color:var(--go); background:#fcea0208; } #faces .mark { margin-left:auto; font:1.25rem sans-serif; }
+#faces .on { background:#fcea0208; } #faces .on button { color:var(--go); } #faces .mark { margin-left:auto; font:1.25rem sans-serif; }
 
 label > span { display:block; font-size:.9375rem; color:var(--dim); margin-bottom:4px; }
 input:not([type=checkbox], [type=range]), select { width:100%; padding:8px 12px; background:var(--bg); border:1px solid var(--border); }

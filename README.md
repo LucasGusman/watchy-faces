@@ -37,10 +37,12 @@ To put the original firmware back:
 
 | On a face | Press | Hold until it buzzes |
 |---|---|---|
-| Up | Previous face | Dark or light mode, all faces |
-| Down | Next face | Launch details (Mission Clock only) |
+| Up | Previous starred face | Dark or light mode, all faces |
+| Down | Next starred face | Launch details (Mission Clock only) |
 | Back | Phone sync | Same as a press |
 | Menu | Standard menu | Same as a press |
+
+Star faces in the phone app's face list. Until you change the stars, every face is starred; faces added by a later version start unstarred. A face without a star can still be sent from the phone.
 
 Any button closes the launch details. They also close by themselves within two minutes.
 
