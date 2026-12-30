@@ -8,3 +8,5 @@ __pycache__/
 site/
 src/version.h
 tools/test/build/
+tools/web/build/
+tools/web/out/
