@@ -6,8 +6,9 @@ from pathlib import Path
 KEEP = 5
 site = Path("site")
 (site / "firmware").mkdir(parents=True)
-for name in ("index.html", "watchy.js"):
-    shutil.copy(Path("app") / name, site)
+for file in Path("app").iterdir():
+    if file.name not in ("test.mjs", "package.json"):
+        shutil.copy(file, site)
 
 releases = json.loads(subprocess.run(
     ["gh", "api", "repos/{owner}/{repo}/releases?per_page=30"], check=True, capture_output=True, text=True).stdout)

@@ -6,7 +6,7 @@ Firmware for one Watchy v2.0 smartwatch (ESP32, 200x200 black/white e-paper) and
 
 - One branch per change, then a pull request with preview images. Never commit straight to `main`. Merge only when the owner says the version works on the watch.
 - Test version: push an annotated tag such as `v1.2.0-beta.1` on the branch. Release: tag `v1.2.0` on `main` after merging. The tag message is shown to the owner on the phone page, so write it plainly.
-- **This repo is public.** Never commit passwords, API keys, a home location or `backup/` (it can hold the Wi-Fi password).
+- **This repo is public.** Never commit the AERUNO font file; its license forbids publishing it. Never commit passwords, API keys, a home location or `backup/` (it can hold the Wi-Fi password).
 - Ask before flashing over USB.
 
 ## Rules that keep the watch updatable
@@ -19,4 +19,4 @@ Firmware for one Watchy v2.0 smartwatch (ESP32, 200x200 black/white e-paper) and
 
 ## Checks
 
-`node app/test.mjs`, `pio run`, `python tools/test/run.py`, then `python tools/preview/preview.py`. After a face change, copy the two sheets from `tools/preview/out/` to `docs/`.
+`node app/test.mjs`, `pio run`, `python tools/test/run.py`, then `python tools/preview/preview.py`. For the page: `node tools/web/faces_test.mjs` and `node tools/web/page_test.mjs`. After a face change, run `python tools/web/build.py` and copy the two sheets from `tools/preview/out/` to `docs/`.

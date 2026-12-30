@@ -21,6 +21,9 @@ The last column is the launch details screen. The rows are test cases, including
 | Same, for v1.5 | add `-e watchy_v15` |
 | Preview all faces | `.venv\Scripts\python tools\preview\preview.py` |
 | Test the phone page | `node app\test.mjs` |
+| Update the page's face previews | `.venv\Scripts\python tools\web\build.py` |
+| Check those previews | `node tools\web\faces_test.mjs` |
+| Try every page feature with a pretend watch | `node tools\web\page_test.mjs` (needs Playwright) |
 | Test the saved settings | `.venv\Scripts\python tools\test\run.py` |
 | Serve the phone page | `.venv\Scripts\python -m http.server 8765 --bind 127.0.0.1 --directory app` |
 
@@ -41,11 +44,19 @@ To put the original firmware back:
 
 Any button closes the launch details. They also close by themselves within two minutes.
 
+## Phone page
+
+![The phone page](docs/app.png)
+
+Cyber WorkBench: pick a face, change its settings, then tap Send to Watchy. Nothing is sent before that. Drafts stay on the phone. Tap **Watchy** at the top for versions and the font.
+
+The headings use the AERUNO font. Its license does not allow publishing it, so it is not in this repo: pick the font file once in the app and it stays on that phone. Only the sign is included, as artwork.
+
 ## Add a face
 
 1. Copy `src/faces/minimal.cpp` and rename its function.
 2. In `src/faces/faces.h`, declare it and add it to `FACES`. Draw with `ink(d)` and `paper(d)` so dark mode works.
-3. Preview, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
+3. Preview, run `tools\web\build.py` so the phone page can show it, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
 
 ## Where things are
 
@@ -53,6 +64,7 @@ Any button closes the launch details. They also close by themselves within two m
 - `src/sync/` Bluetooth, see `PROTOCOL.md`
 - `src/store.*` saved settings and picture
 - `app/` phone page, live at https://lucasgusman.github.io/watchy-faces/
+- `tools/web/` builds the face previews for the phone page, and its browser test
 - `tools/` preview, tests, backup, map generator, version pins
 - `docs/IDEAS.md` what could come next
 
