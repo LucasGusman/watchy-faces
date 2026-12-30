@@ -31,6 +31,7 @@ struct FaceData {
   const uint8_t *photo;     // PHOTO_SIZE bytes, or nullptr
   bool dark;                // hold Up to switch
   const char *launchDetails;  // rocket, company, pad, mission, status: one per line. "" = none
+  bool wifi;                // Wi-Fi is set up on the watch
 };
 
 // Draw with these two instead of BLACK and WHITE, and dark mode just works.
@@ -45,13 +46,16 @@ void drawMission(Adafruit_GFX &g, const FaceData &d);
 void drawMissionDetails(Adafruit_GFX &g, const FaceData &d);  // hold Down on Mission Clock
 void drawTerminator(Adafruit_GFX &g, const FaceData &d);
 void drawPhoto(Adafruit_GFX &g, const FaceData &d);
+void drawStarfield(Adafruit_GFX &g, const FaceData &d);
 
-// Add your own face here: declare it above, list it below.
+// Add your own face here: declare it above, list it below. Add at the end,
+// because the watch remembers the chosen face by its number.
 static const Face FACES[] = {
     {"Minimal", drawMinimal},
     {"Mission Clock", drawMission},
     {"Earth Terminator", drawTerminator},
     {"Phone Face", drawPhoto},
+    {"Starfield", drawStarfield},
 };
 static const int FACE_COUNT = sizeof(FACES) / sizeof(FACES[0]);
 

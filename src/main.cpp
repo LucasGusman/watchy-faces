@@ -48,6 +48,7 @@ public:
     d.photo = photoFace && loadPhoto(photo) ? photo : nullptr;
     d.dark = config.dark;
     d.launchDetails = launchDetails();
+    d.wifi = WIFI_CONFIGURED;
     if (detailsMinutes && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) detailsMinutes--;
     if (detailsMinutes && onMission()) drawMissionDetails(display, d);
     else FACES[config.face].draw(display, d);
