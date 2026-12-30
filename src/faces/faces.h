@@ -49,6 +49,12 @@ void drawMissionDetails(Adafruit_GFX &g, const FaceData &d);  // hold Down on Mi
 void drawTerminator(Adafruit_GFX &g, const FaceData &d);
 void drawPhoto(Adafruit_GFX &g, const FaceData &d);
 void drawStarfield(Adafruit_GFX &g, const FaceData &d);
+void drawStarryHorizon(Adafruit_GFX &g, const FaceData &d);
+void drawWordSearch(Adafruit_GFX &g, const FaceData &d);
+void drawDeepRange(Adafruit_GFX &g, const FaceData &d);
+void drawOctoBeat(Adafruit_GFX &g, const FaceData &d);
+void drawBrushwork(Adafruit_GFX &g, const FaceData &d);
+void drawSnailPost(Adafruit_GFX &g, const FaceData &d);
 
 // Add your own face here: declare it above, list it below. Add at the end,
 // because the watch remembers the chosen face by its number.
@@ -58,6 +64,12 @@ static const Face FACES[] = {
     {"Earth Terminator", drawTerminator},
     {"Phone Face", drawPhoto},
     {"Starfield", drawStarfield},
+    {"Starry Horizon", drawStarryHorizon},
+    {"Word Search", drawWordSearch},
+    {"Deep Range", drawDeepRange},
+    {"Octo Beat", drawOctoBeat, 4},
+    {"Brushwork", drawBrushwork},
+    {"Snail Post", drawSnailPost},
 };
 static const int FACE_COUNT = sizeof(FACES) / sizeof(FACES[0]);
 

@@ -13,9 +13,18 @@ void drawMission(Adafruit_GFX &, const FaceData &) {}
 void drawTerminator(Adafruit_GFX &, const FaceData &) {}
 void drawPhoto(Adafruit_GFX &, const FaceData &) {}
 void drawStarfield(Adafruit_GFX &, const FaceData &) {}
+void drawStarryHorizon(Adafruit_GFX &, const FaceData &) {}
+void drawWordSearch(Adafruit_GFX &, const FaceData &) {}
+void drawDeepRange(Adafruit_GFX &, const FaceData &) {}
+void drawOctoBeat(Adafruit_GFX &, const FaceData &) {}
+void drawBrushwork(Adafruit_GFX &, const FaceData &) {}
+void drawSnailPost(Adafruit_GFX &, const FaceData &) {}
 bool photoIsValid(const uint8_t *, int) { return false; }
 
 struct ConfigV1 { uint8_t face; int16_t tzMinutes; uint32_t launchUtc; char launchName[48]; };  // firmware 1.0
+
+static const int LAST = FACE_COUNT - 1;
+static const uint32_t ALL = (1u << FACE_COUNT) - 1;
 
 int main() {
   loadConfig();  // brand new watch
@@ -52,9 +61,9 @@ int main() {
   Preferences().putBytes("config", &old, sizeof(old));
   flash.erase("favorites");
   loadConfig();
-  CHECK(favoriteFaces() == 0b11111 && nextFace(4, 1) == 0 && nextFace(0, -1) == 4 && nextFace(1, 1) == 2);
+  CHECK(favoriteFaces() == ALL && nextFace(LAST, 1) == 0 && nextFace(0, -1) == LAST && nextFace(1, 1) == 2);
   CHECK(flash["favorites"].size() == 4);  // remembered at once, so later faces start unstarred
-  CHECK(!setFavoriteFaces(0) && !setFavoriteFaces(0b100001) && favoriteFaces() == 0b11111);
+  CHECK(!setFavoriteFaces(0) && !setFavoriteFaces(1u << FACE_COUNT | 1) && favoriteFaces() == ALL);
   CHECK(setFavoriteFaces(0b10011));
   CHECK(nextFace(1, 1) == 4 && nextFace(4, 1) == 0 && nextFace(0, -1) == 4 && nextFace(4, -1) == 1);
   CHECK(nextFace(2, 1) == 4 && nextFace(2, -1) == 1 && nextFace(3, 1) == 4);  // from an unstarred face
@@ -75,13 +84,19 @@ int main() {
   CHECK(setFavoriteFaces(0b00100));  // only one
   CHECK(nextFace(2, 1) == 2 && nextFace(2, -1) == 2 && nextFace(0, 1) == 2);
 
+  // 1.3 had five faces, all starred. The faces added since start unstarred.
+  uint32_t five = 0b11111;
+  Preferences().putBytes("favorites", &five, sizeof(five));
+  loadConfig();
+  CHECK(favoriteFaces() == 0b11111 && nextFace(4, 1) == 0 && nextFace(0, -1) == 4);
+
   // Installed over a version with more faces, where only a newer face was starred
-  uint32_t newer = 1u << 9;
+  uint32_t newer = 1u << 17;
   Preferences().putBytes("favorites", &newer, sizeof(newer));
   loadConfig();
-  CHECK(favoriteFaces() == 0b11111);
+  CHECK(favoriteFaces() == ALL);
   saveConfig();
-  CHECK(flash["favorites"][1] == 2);  // and the newer version gets its star back
+  CHECK(flash["favorites"][2] == 2);  // and the newer version gets its star back
 
   // A later version saved more than this one knows
   std::vector<uint8_t> tooBig(4000, 1);

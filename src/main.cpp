@@ -1,6 +1,7 @@
 // Watchy starter firmware: several faces, switchable by button or phone.
 //   Press:  Up/Down = previous/next starred face, Back = phone sync, Menu = menu
-//   Hold:   Up = dark mode, Down on Mission Clock = launch details
+//   Hold:   Up = dark mode, Down on Mission Clock = launch details,
+//           Down on an animated face = play it
 #include "faces/faces.h"
 #include "settings.h"
 #include "store.h"
@@ -16,6 +17,9 @@ extern long gmtOffset;  // the Watchy library's "Sync NTP" uses this
 RTC_DATA_ATTR static uint32_t buzzedForLaunch;
 RTC_DATA_ATTR static uint8_t detailsMinutes;  // launch details stay up while this is above 0
 static const uint32_t HOLD_MS = 600;
+static const uint32_t PLAY_MS = 4000;  // how long an animated face moves after a button press
+static int frame = 0;                   // the picture an animated face is showing
+static volatile bool backPressed;
 
 class FaceWatch : public Watchy {
 public:
@@ -49,7 +53,7 @@ public:
     d.dark = config.dark;
     d.launchDetails = launchDetails();
     d.wifi = WIFI_CONFIGURED;
-    d.frame = 0;
+    d.frame = frame;
     if (detailsMinutes && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) detailsMinutes--;
     if (detailsMinutes && onMission()) drawMissionDetails(display, d);
     else FACES[config.face].draw(display, d);
@@ -86,12 +90,15 @@ public:
     } else if ((button & DOWN_BTN_MASK) && onMission() && heldLong(DOWN_BTN_PIN)) {
       detailsMinutes = 2;
       redraw(true);
+    } else if ((button & DOWN_BTN_MASK) && animated() && heldLong(DOWN_BTN_PIN)) {
+      play();
     } else if (button & (UP_BTN_MASK | DOWN_BTN_MASK)) {
       int next = nextFace(config.face, (button & DOWN_BTN_MASK) ? 1 : -1);
       if (next != config.face) {  // the same one if it is the only starred face
         config.face = next;
         saveConfig();
         redraw(true);
+        if (animated()) play();
       }
     }
     waitForRelease();
@@ -113,11 +120,35 @@ public:
   }
 
 private:
+  bool animated() { return FACES[config.face].frames > 1; }
   bool onMission() { return FACES[config.face].draw == drawMission; }
 
   void redraw(bool partial) {
     RTC.read(currentTime);
     showWatchFace(partial);
+  }
+
+  // Moves an animated face for a few seconds, then leaves it on its still
+  // picture. Back must always open phone sync, so it is watched throughout.
+  void play() {
+    backPressed = false;
+    // Replaces the library's nap while the screen updates, which would miss a press.
+    display.epd2.setBusyCallback([](const void *) {
+      if (digitalRead(BACK_BTN_PIN)) backPressed = true;
+      delay(1);
+    });
+    const int frames = FACES[config.face].frames;
+    uint32_t start = millis();
+    for (int i = 1; !backPressed && (millis() - start < PLAY_MS || i % frames); i++) {
+      frame = i % frames;
+      drawWatchFace();
+      display.display(true);
+      if (digitalRead(BACK_BTN_PIN)) backPressed = true;
+    }
+    frame = 0;
+    display.epd2.setBusyCallback(WatchyDisplay::busyCallback);
+    if (backPressed) phoneSync();  // draws the face again when it closes
+    else redraw(true);
   }
 
   // True once the button has been down for HOLD_MS since the watch woke up.
