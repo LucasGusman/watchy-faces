@@ -32,6 +32,7 @@ struct FaceData {
   bool dark;                // hold Up to switch
   const char *launchDetails;  // rocket, company, pad, mission, status: one per line. "" = none
   bool wifi;                // Wi-Fi is set up on the watch
+  int frame;                // animated faces: which picture to draw, from 0. Always 0 when standing still
 };
 
 // Draw with these two instead of BLACK and WHITE, and dark mode just works.
@@ -39,7 +40,8 @@ inline uint16_t ink(const FaceData &d) { return d.dark ? WHITE : BLACK; }
 inline uint16_t paper(const FaceData &d) { return d.dark ? BLACK : WHITE; }
 
 typedef void (*FaceFn)(Adafruit_GFX &g, const FaceData &d);
-struct Face { const char *name; FaceFn draw; };
+// frames: leave it out for a still face. An animated face says how many pictures its loop has.
+struct Face { const char *name; FaceFn draw; int frames; };
 
 void drawMinimal(Adafruit_GFX &g, const FaceData &d);
 void drawMission(Adafruit_GFX &g, const FaceData &d);
