@@ -2,7 +2,7 @@
 export const PHOTO_SIZE = 5008;
 const id = n => `7a1e000${n}-5c4b-4d1f-9b6e-2f0c6d3a9e10`;
 export const SERVICE = id(1);
-const OP = { AUTH: 0x01, FACE: 0x10, TIME: 0x11, LAUNCH: 0x12, DETAILS: 0x13, BEGIN: 0x20, END: 0x21, ABORT: 0x22, CLOSE: 0x30, DATA: 0x40 };
+const OP = { AUTH: 0x01, FACE: 0x10, TIME: 0x11, LAUNCH: 0x12, DETAILS: 0x13, FAVORITES: 0x14, BEGIN: 0x20, END: 0x21, ABORT: 0x22, CLOSE: 0x30, DATA: 0x40 };
 export const KIND = { PHOTO: 1, FIRMWARE: 2 };
 const ERRORS = {
   1: 'Enter the code first.', 2: 'The watch did not accept that data.', 3: 'The transfer got out of step. Try again.',
@@ -89,6 +89,10 @@ export function launchDetails(l) {
     [m?.orbit?.abbrev, m?.type].filter(Boolean).join(' '), l.status?.name].map(t => ascii(t, 31)).join('\n');
 }
 
+// Starred faces: the watch keeps one bit per face, the page keeps names.
+export const starNames = (mask, faces) => faces.filter((_, i) => (mask >>> i) & 1);
+export const starMask = (names, faces) => faces.reduce((m, name, i) => (names.includes(name) ? m | (1 << i) : m), 0) >>> 0;
+
 export class Watch {
   constructor(onDisconnect = () => {}) { this.onDisconnect = onDisconnect; this.waiting = null; this.busy = Promise.resolve(); }
 
@@ -144,6 +148,8 @@ export class Watch {
   }
   // Needs protocol 2 (firmware 1.1). Send it after setLaunch, which clears old details.
   setDetails(text) { return this.command(OP.DETAILS, [...new TextEncoder().encode(text)]); }
+  // Needs firmware that reports favorites (1.3). Bit 0 is face 0.
+  setFavorites(mask) { return this.command(OP.FAVORITES, u32(mask)); }
   close() { return this.command(OP.CLOSE); }
 
   async send(kind, bytes, onProgress = () => {}) {

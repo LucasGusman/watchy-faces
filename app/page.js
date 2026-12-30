@@ -1,5 +1,5 @@
 // The screens. Bluetooth is in watchy.js, face previews in faces.js, storage in saved.js.
-import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch, loadVersions, getFirmware } from './watchy.js';
+import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch, loadVersions, getFirmware, starNames, starMask } from './watchy.js';
 import { loadFaces, faceNames, drawFace, paint } from './faces.js';
 import { load, save, forget } from './saved.js';
 
@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const PHOTO = 'Phone Face', MISSION = 'Mission Clock';
 let watch = null, info = null, ready = false, working = false, unlocking = false, leaving = false, lostWatch = false, sent = false, hideLater;
 let faces = [], face = '', chosen = false;   // chosen: picked by hand, so connecting must not change it
+let watchStars = null, stars = null;   // starred face names. watchStars: on the watch, null if it can't. stars: changed here, not sent yet
 let picture = null, bits = null, timeX = 100, timeY = 165, details = '', versions = [];
 
 // ---- messages above the main button ----
@@ -81,6 +82,8 @@ $('codeForm').onsubmit = e => {
     info = await watch.info();
     ready = true; unlocking = false;
     faces = info.faces; save('faces', faces).catch(() => {});
+    keepStars(info.favorites === undefined ? null : starNames(info.favorites, faces));
+    if (stars) { stars = stars.filter(n => faces.includes(n)); if (!stars.length) stars = null; }
     if (!chosen || !faces.includes(face)) face = faces[info.face] ?? faces[0];
     showFace(); showVersions();
     sent = false;
@@ -110,8 +113,24 @@ function showPreview() {
     c.fillStyle = '#101113'; c.font = '16px sans-serif'; c.textAlign = 'center'; c.fillText('No preview', 100, 105);
   }
 }
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.9 5.900 6.500.900-4.700 4.600 1.100 6.500-5.800-3.100-5.800 3.100 1.100-6.500-4.700-4.600 6.500-.900z"/></svg>';
+function keepStars(names) { watchStars = names; save('stars', names).catch(() => {}); }
+function starButton(name) {
+  const b = document.createElement('button');
+  b.className = 'star'; b.innerHTML = STAR; b.setAttribute('aria-label', `${name} in the Up and Down rotation`);
+  b.setAttribute('aria-pressed', (stars ?? watchStars).includes(name));
+  b.onclick = () => {
+    const now = stars ?? watchStars, on = !now.includes(name);
+    if (!on && now.length === 1) return notice('Keep one star', 'Up and Down need at least one face.', { bad: true });
+    stars = on ? [...now, name] : now.filter(n => n !== name);
+    b.setAttribute('aria-pressed', on); edited();
+  };
+  return b;
+}
 function showList() {
-  $('faces').replaceChildren(...faces.map((name, i) => {
+  $('starHint').hidden = !watchStars && !ready;
+  $('starHint').textContent = watchStars ? 'Up and Down on the watch flip through the starred faces.' : 'To choose which faces Up and Down flip through, install version 1.3 or newer on the watch.';
+  $('faceList').replaceChildren(...faces.map((name, i) => {
     const b = document.createElement('button'), text = document.createElement('span'), image = preview(name);
     const pic = document.createElement(image ? 'canvas' : 'span');
     if (image) { pic.width = pic.height = 200; paint(pic, image); } else { pic.className = 'none'; pic.textContent = '?'; }
@@ -121,11 +140,14 @@ function showList() {
       const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = 'On the watch now'; text.append(sub);
     }
     b.append(pic, text); b.setAttribute('aria-pressed', name === face);
-    if (name === face) { const m = document.createElement('span'); m.className = 'mark'; m.textContent = '✓'; m.setAttribute('aria-hidden', 'true'); b.append(m); }
+    if (name === face && !watchStars) { const m = document.createElement('span'); m.className = 'mark'; m.textContent = '✓'; m.setAttribute('aria-hidden', 'true'); b.append(m); }
     b.onclick = () => {
       face = name; chosen = true; listOpen(false); showFace(); $('pick').focus({ preventScroll: true }); scrollTo(0, 0); edited();
     };
-    return b;
+    const row = document.createElement('div');
+    row.className = name === face ? 'row on' : 'row';
+    row.append(b); if (watchStars) row.append(starButton(name));
+    return row;
   }));
 }
 function listOpen(open) {
@@ -160,7 +182,7 @@ function edited() {
 function send() {
   const name = face;
   const photo = name === PHOTO ? photoDraft() : null, t = name === MISSION ? launchDraft() : null;
-  const title = $('launchName').value.trim(), extra = details;
+  const title = $('launchName').value.trim(), extra = details, newStars = stars;
   act(`Sending ${name}`, async () => {
     if (name === MISSION && title && !t) throw new Error('Choose a liftoff time first.');
     if (photo) await watch.send(KIND.PHOTO, photo, showProgress(`Sending ${name}`, 'Your image is on its way.'));
@@ -169,12 +191,17 @@ function send() {
       if (extra && info.protocol >= 2) await watch.setDetails(extra);
       info.launch = Math.round(t / 1000);
     }
+    if (newStars && watchStars) {
+      await watch.setFavorites(starMask(newStars, info.faces));
+      keepStars(newStars);
+      if (stars === newStars) stars = null;  // unless changed again meanwhile
+    }
     const i = info.faces.indexOf(name);
     if (i < 0) throw new Error('This version of the watch does not have that face.');
     await watch.setFace(i); info.face = i;
     chosen = face !== name; saveDraft();  // next time, start from whatever the watch shows
     if (!$('faces').hidden) showList();
-    sent = face === name;
+    sent = face === name && !(stars && watchStars);
     notice('✓ Face applied', `${name} is on your Watchy. Finish to show it.`);
   }, { failed: 'Not sent' });
 }
@@ -231,15 +258,16 @@ $('launchName').oninput = $('launchTime').oninput = () => { details = ''; showPr
 // ---- drafts ----
 const FIELDS = ['bright', 'style', 'color', 'launchName', 'launchTime'], SWITCHES = ['dither', 'fit'];
 function saveDraft() {
-  const d = { face, chosen, timeX, timeY, details };
+  const d = { face, chosen, stars, timeX, timeY, details };
   FIELDS.forEach(k => { d[k] = $(k).value; }); SWITCHES.forEach(k => { d[k] = $(k).checked; });
   save('draft', d).catch(() => {});
 }
 async function restoreDraft() {
-  const [d, image, known] = await Promise.all(['draft', 'image', 'faces'].map(load));
+  const [d, image, known, starred] = await Promise.all(['draft', 'image', 'faces', 'stars'].map(load));
+  watchStars = starred ?? null;
   if (known) faces = known;
   if (d) {
-    ({ face, chosen, timeX, timeY, details } = d);
+    ({ face, chosen, timeX, timeY, details } = d); stars = d.stars ?? null;
     FIELDS.forEach(k => { $(k).value = d[k]; }); SWITCHES.forEach(k => { $(k).checked = d[k]; });
   }
   if (image) picture = await createImageBitmap(image).catch(() => null);

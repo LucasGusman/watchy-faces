@@ -1,6 +1,6 @@
 // Run: node app/test.mjs
 import assert from 'node:assert/strict';
-import { Watch, KIND, PHOTO_SIZE, toBlackWhite, packPhoto, checkFirmware, nextLaunch, u32, launchDetails, getFirmware, firmwareBoard } from './watchy.js';
+import { Watch, KIND, PHOTO_SIZE, toBlackWhite, packPhoto, checkFirmware, nextLaunch, u32, launchDetails, getFirmware, firmwareBoard, starNames, starMask } from './watchy.js';
 
 // Packing: known pixels land in the right bits
 const bits = new Uint8Array(40000);
@@ -73,6 +73,12 @@ const full = launchDetails({ rocket: { configuration: { full_name: 'Atlas V N22'
 assert.deepEqual(full.split('\n').map(t => t.slice(0, 23)), ['Atlas V N22', 'Societe ' + 'x'.repeat(15), 'SLC-41, Canaveral', 'LEO Human Exploration', 'To Be Confirmed']);
 assert.ok(new TextEncoder().encode(launchDetails({ rocket: { configuration: { full_name: 'x'.repeat(99) } }, launch_service_provider: { name: 'x'.repeat(99) }, pad: { name: 'x'.repeat(99) }, mission: { type: 'x'.repeat(99) }, status: { name: 'x'.repeat(99) } })).length <= 160);
 assert.equal(launchDetails({ pad: { name: 'Launch Complex 39A', location: { name: 'Kennedy Space Center, FL, USA' } } }).split('\n')[2], 'LC-39A, Kennedy');
+// Stars: names on the page, bits on the watch
+const names = Array.from({ length: 32 }, (_, i) => `Face ${i}`);
+assert.equal(starMask(['Face 0', 'Face 3'], names), 9); assert.deepEqual(starNames(9, names), ['Face 0', 'Face 3']);
+assert.equal(starMask(names, names), 0xFFFFFFFF); assert.deepEqual(starNames(0x80000000, names), ['Face 31']);
+assert.equal(starMask(['Gone'], names), 0);
+await w.setFavorites(0x80000001); assert.deepEqual(f.log.cmds.at(-1), [0x14, 1, 0, 0, 0x80]);
 await w.setDetails(full);
 assert.equal(f.log.cmds.at(-1)[0], 0x13); assert.equal(new TextDecoder().decode(new Uint8Array(f.log.cmds.at(-1).slice(1))), full);
 // Versions: a good download, a damaged one, one for another board, and a 1.0 watch that reports no board

@@ -38,6 +38,11 @@ function pretendWatch(info) {
       if (op === 0x20) tx = { kind: b[1], got: [] };
       if (op === 0x21) { w.files.push(tx); if (tx.kind === 2) setTimeout(w.drop, 50); }
       if (op === 0x10) w.info.face = b[1];
+      if (op === 0x14) {
+        const mask = new DataView(b.buffer).getUint32(1, true);
+        if (w.info.favorites === undefined || !mask || mask >>> w.info.faces.length) return say(op, 2);
+        w.info.favorites = mask;
+      }
       say(op, 0);
       if (op === 0x30) setTimeout(w.drop, 50);
     } },
@@ -56,6 +61,7 @@ function pretendWatch(info) {
   } } });
 }
 const NEW = { board: 'v20', version: '1.2.0-beta.1', protocol: 2, face: 1, battery: 72, launch: 0, faces: ['Minimal', 'Mission Clock', 'Earth Terminator', 'Phone Face', 'Starfield'] };
+const STARS = { ...NEW, version: '1.3.0', protocol: 3, favorites: 31 };
 const OLD = { face: 0, battery: 64, faces: ['Minimal', 'Mission Clock', 'Earth Terminator', 'Phone Face'] };  // firmware 1.0
 
 const browser = await chromium.launch();
@@ -143,6 +149,41 @@ const tests = {
     await page.reload(); await page.waitForFunction(() => document.getElementById('imageLabel').textContent.includes('another'));
     assert.equal(await page.inputValue('#style'), '1');
     if (fontFile) await page.waitForSelector('html.aeruno');
+    await page.context().close();
+  },
+  async 'favorites'() {
+    const page = await open(STARS), star = n => page.locator('#faces .star').nth(n), on = async () => page.$$eval('#faces .star', l => l.map(b => (b.getAttribute('aria-pressed') === 'true' ? 1 : 0)).join(''));
+    const favorites = () => fake(page, () => fake.info.favorites), commands = () => fake(page, () => fake.cmds.map(c => c[0]));
+    if (fontFile) { await page.goto(url + '#versions'); await page.setInputFiles('#font', fontFile); await page.waitForSelector('html.aeruno'); await page.click('#back'); }
+    await page.click('#pick'); assert.equal(await page.locator('#faces .star').count(), 0); await page.click('#pick');  // not known before the first connection
+    await unlock(page); await page.click('#pick');
+    assert.equal(await on(), '11111'); await fits(page, 'stars');
+    const before = (await commands()).length;
+    await star(2).click(); await star(3).click();
+    assert.equal(await on(), '11001'); assert.equal((await commands()).length, before, 'sent before Send was tapped');
+    assert.equal(await page.textContent('#faceName'), 'Mission Clock');  // starring does not choose
+    await page.waitForTimeout(100); await shot(page, '13-favorites');
+    await page.click('#main'); await title(page, 'Face applied');
+    assert.equal(await favorites(), 0b10011); assert.equal(await fake(page, () => fake.info.face), 1);
+    // Nothing changed, so the stars are not sent again. A face without a star can be sent
+    await page.click('#faces button:has-text("Earth Terminator")'); await page.click('#main'); await title(page, 'Face applied');
+    assert.equal((await commands()).filter(c => c === 0x14).length, 1); assert.equal(await fake(page, () => fake.info.face), 2);
+    // The last star stays
+    await page.click('#pick'); await star(0).click(); await star(1).click(); await star(4).click(); await title(page, 'Keep one star');
+    assert.equal(await on(), '00001');
+    // Edits survive a drop, and a reload without the watch
+    await fake(page, () => fake.drop()); await title(page, 'Connection lost'); await star(3).click(); assert.equal(await on(), '00011');
+    await page.waitForTimeout(100); await page.reload(); await page.waitForFunction(() => document.getElementById('faceName').textContent);
+    await page.click('#pick'); assert.equal(await on(), '00011');
+    await unlock(page); assert.equal(await on(), '00011');
+    await page.click('#main'); await title(page, 'Face applied'); assert.equal(await favorites(), 0b11000);
+    assert.equal(await page.textContent('#main'), 'Finish and show the face');
+    // Back on 1.2: no stars, and an unsent change must not block Finish
+    await star(0).click();
+    await fake(page, () => { delete fake.info.favorites; fake.info.version = '1.2.0'; fake.drop(); }); await title(page, 'Connection lost');
+    await unlock(page); assert.equal(await page.locator('#faces .star').count(), 0); assert.match(await page.textContent('#starHint'), /1\.3/);
+    await page.click('#main'); await title(page, 'Face applied');
+    assert.equal(await page.textContent('#main'), 'Finish and show the face');
     await page.context().close();
   },
   async 'versions and old firmware'() {

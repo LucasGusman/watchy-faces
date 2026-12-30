@@ -18,7 +18,7 @@
 #define UUID_INFO "7a1e0005-5c4b-4d1f-9b6e-2f0c6d3a9e10"
 
 enum Op : uint8_t {
-  OP_AUTH = 0x01, OP_SET_FACE = 0x10, OP_SET_TIME = 0x11, OP_SET_LAUNCH = 0x12, OP_SET_DETAILS = 0x13,
+  OP_AUTH = 0x01, OP_SET_FACE = 0x10, OP_SET_TIME = 0x11, OP_SET_LAUNCH = 0x12, OP_SET_DETAILS = 0x13, OP_SET_FAVORITES = 0x14,
   OP_BEGIN = 0x20, OP_END = 0x21, OP_ABORT = 0x22, OP_CLOSE = 0x30, OP_DATA = 0x40,
 };
 enum Result : uint8_t {
@@ -181,8 +181,8 @@ class DataEvents : public NimBLECharacteristicCallbacks {
 static void publishInfo(int battery) {
   // The phone page also looks for this exact text inside firmware files, to
   // refuse one built for the wrong board. Keep board and version together.
-  String s = "{\"board\":\"" BOARD "\",\"version\":\"" FW_VERSION "\",\"protocol\":2,\"face\":" + String(config.face) + ",\"battery\":" + String(battery) +
-             ",\"launch\":" + String(config.launchUtc) + ",\"faces\":[";
+  String s = "{\"board\":\"" BOARD "\",\"version\":\"" FW_VERSION "\",\"protocol\":3,\"face\":" + String(config.face) + ",\"battery\":" + String(battery) +
+             ",\"launch\":" + String(config.launchUtc) + ",\"favorites\":" + String(favoriteFaces()) + ",\"faces\":[";
   for (int i = 0; i < FACE_COUNT; i++) s += String(i ? "," : "") + "\"" + FACES[i].name + "\"";
   s += "]}";
   infoChar->setValue((const uint8_t *)s.c_str(), s.length());
@@ -287,6 +287,9 @@ void runSync(const SyncHooks &hooks) {
       r = DONE;
       break;
     }
+    case OP_SET_FAVORITES:
+      if (len == 4 && setFavoriteFaces(u32(d))) { saveConfig(); r = DONE; }
+      break;
     case OP_BEGIN: {
       if (len == 37 && d[0] == KIND_FIRMWARE) hooks.showMessage("Updating...", "Keep phone close");
       xSemaphoreTake(lock, portMAX_DELAY);

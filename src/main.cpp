@@ -1,5 +1,5 @@
 // Watchy starter firmware: several faces, switchable by button or phone.
-//   Press:  Up/Down = previous/next face, Back = phone sync, Menu = menu
+//   Press:  Up/Down = previous/next starred face, Back = phone sync, Menu = menu
 //   Hold:   Up = dark mode, Down on Mission Clock = launch details
 #include "faces/faces.h"
 #include "settings.h"
@@ -86,10 +86,12 @@ public:
       detailsMinutes = 2;
       redraw(true);
     } else if (button & (UP_BTN_MASK | DOWN_BTN_MASK)) {
-      int step = (button & DOWN_BTN_MASK) ? 1 : FACE_COUNT - 1;
-      config.face = (config.face + step) % FACE_COUNT;
-      saveConfig();
-      redraw(true);
+      int next = nextFace(config.face, (button & DOWN_BTN_MASK) ? 1 : -1);
+      if (next != config.face) {  // the same one if it is the only starred face
+        config.face = next;
+        saveConfig();
+        redraw(true);
+      }
     }
     waitForRelease();
   }
