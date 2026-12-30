@@ -1,6 +1,6 @@
 # Watchy starter
 
-Five watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
+Eleven watch faces, plus phone sync over Bluetooth. For Watchy v2.0 (default) and v1.5. Full guide: https://claude.ai/artifact/UwWm27Hi3uPNqRF9Gkmrvf
 
 **Status:** v1.1 runs on a real v2.0 watch. Checked there: buttons and holds, dark mode, launch details, clock, battery reading, phone sync from Android, installing from the version list, and going back to 1.0.0 and forward again with settings kept. Not checked: interrupted updates, battery life, and the v1.5 build on a watch. Use a USB-A to USB-C data cable; C-to-C did not work.
 
@@ -38,11 +38,13 @@ To put the original firmware back:
 | On a face | Press | Hold until it buzzes |
 |---|---|---|
 | Up | Previous starred face | Dark or light mode, all faces |
-| Down | Next starred face | Launch details (Mission Clock only) |
+| Down | Next starred face | Launch details (Mission Clock), or play the animation (animated faces) |
 | Back | Phone sync | Same as a press |
 | Menu | Standard menu | Same as a press |
 
 Star faces in the phone app's face list. Until you change the stars, every face is starred; faces added by a later version start unstarred. A face without a star can still be sent from the phone.
+
+Octo Beat is animated. It plays for about four seconds when you switch to it with Up or Down, or hold Down, then stands still to save the battery. Back still opens phone sync while it plays.
 
 Any button closes the launch details. They also close by themselves within two minutes.
 
@@ -57,7 +59,7 @@ The headings use the AERUNO font. Its license does not allow publishing it, so i
 ## Add a face
 
 1. Copy `src/faces/minimal.cpp` and rename its function.
-2. In `src/faces/faces.h`, declare it and add it to `FACES`. Draw with `ink(d)` and `paper(d)` so dark mode works.
+2. In `src/faces/faces.h`, declare it and add it to `FACES`. Draw with `ink(d)` and `paper(d)` so dark mode works. For an animated face, add the number of pictures in its loop, and use `d.frame` to choose which one to draw.
 3. Preview, run `tools\web\build.py` so the phone page can show it, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
 
 ## Where things are
@@ -74,4 +76,4 @@ The headings use the AERUNO font. Its license does not allow publishing it, so i
 
 Each version is a Git tag. Pushing a tag builds the firmware, creates a [release](https://github.com/LucasGusman/watchy-faces/releases) and republishes the phone page. Tags like `v1.1.0-beta.1` are test versions. `v1.0.0` is the first version that ran on the watch.
 
-Starfield face: artwork from [watchy-starfield](https://github.com/Prokuon/watchy-starfield) by Prokuon, MIT license. World map: Natural Earth (public domain). Launch data: The Space Devs.
+Starfield face: artwork from [watchy-starfield](https://github.com/Prokuon/watchy-starfield) by Prokuon, MIT license. Starry Horizon face: stars and grid from [watchy-faces](https://github.com/dandelany/watchy-faces) by Dan Delany, MIT license; its digits come from a font by TypeTogether, SIL Open Font License. World map: Natural Earth (public domain). Launch data: The Space Devs.
