@@ -42,7 +42,7 @@ To put the original firmware back:
 | Back | Phone sync | Same as a press |
 | Menu | Standard menu | Same as a press |
 
-Star faces in the phone app's face list. Until you change the stars, every face is starred; faces added by a later version start unstarred. A face without a star can still be sent from the phone.
+Star faces in the phone app's gallery. Until you change the stars, every face is starred; faces added by a later version start unstarred. A face without a star can still be sent from the phone.
 
 Any button closes the launch details. They also close by themselves within two minutes.
 
@@ -50,7 +50,11 @@ Any button closes the launch details. They also close by themselves within two m
 
 ![The phone page](docs/app.png)
 
-Cyber WorkBench: pick a face, change its settings, then tap Send to Watchy. Nothing is sent before that. Drafts stay on the phone. Tap **Watchy** at the top for versions and the font.
+Cyber WorkBench: pick a face in the gallery, change its settings, then tap Send to Watchy. Nothing is sent before that. Drafts stay on the phone. Tap **Watchy** at the top for versions and the font.
+
+<img src="docs/gallery.png" width="300" alt="The gallery: three faces per row, with the tapped face larger at the bottom">
+
+In the gallery, tapping a face shows it larger, with its star. **Use this face** chooses it. Animated faces move there.
 
 The headings use the AERUNO font. Its license does not allow publishing it, so it is not in this repo: pick the font file once in the app and it stays on that phone. Only the sign is included, as artwork.
 
@@ -58,7 +62,8 @@ The headings use the AERUNO font. Its license does not allow publishing it, so i
 
 1. Copy `src/faces/minimal.cpp` and rename its function.
 2. In `src/faces/faces.h`, declare it and add it to `FACES`. Draw with `ink(d)` and `paper(d)` so dark mode works.
-3. Preview, run `tools\web\build.py` so the phone page can show it, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
+3. For an animated face, add the number of pictures in its loop after the function in `FACES`, and draw picture `d.frame`, counted from 0. The phone page then moves its preview.
+4. Preview, run `tools\web\build.py` so the phone page can show it, then build. Send `.pio/build/watchy_v20/firmware.bin` from the phone page, or flash over USB.
 
 ## Where things are
 

@@ -11,13 +11,15 @@ static char launchName[48];
 
 EXPORT(face_count) int faceCount() { return FACE_COUNT; }
 EXPORT(face_name) const char *faceName(int i) { return FACES[i].name; }
+EXPORT(face_frames) int faceFrames(int i) { return FACES[i].frames > 1 ? FACES[i].frames : 1; }
 EXPORT(photo_buffer) uint8_t *photoBuffer() { return photo; }
 EXPORT(launch_name_buffer) char *launchNameBuffer() { return launchName; }
 
 // Returns 5,000 bytes, 1 bit per pixel, 1 = white.
 EXPORT(draw_face)
 const uint8_t *drawFace(int face, uint32_t utc, int tzMinutes, int year, int month, int day, int weekday, int hour,
-                        int minute, int battery, uint32_t steps, uint32_t launchUtc, int hasPhoto, int dark, int wifi) {
+                        int minute, int battery, uint32_t steps, uint32_t launchUtc, int hasPhoto, int dark, int wifi,
+                        int frame) {
   FaceData d = {};
   d.year = year;
   d.month = month;
@@ -35,6 +37,7 @@ const uint8_t *drawFace(int face, uint32_t utc, int tzMinutes, int year, int mon
   d.dark = dark;
   d.launchDetails = "";
   d.wifi = wifi;
+  d.frame = frame;
   if (face >= 0 && face < FACE_COUNT) FACES[face].draw(canvas, d);
   return canvas.getBuffer();
 }

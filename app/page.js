@@ -1,6 +1,6 @@
 // The screens. Bluetooth is in watchy.js, face previews in faces.js, storage in saved.js.
 import { Watch, KIND, toBlackWhite, packPhoto, checkFirmware, nextLaunch, loadVersions, getFirmware, starNames, starMask } from './watchy.js';
-import { loadFaces, faceNames, drawFace, paint } from './faces.js';
+import { loadFaces, faceNames, faceFrames, drawFace, paint } from './faces.js';
 import { load, save, forget } from './saved.js';
 
 const $ = id => document.getElementById(id);
@@ -28,11 +28,12 @@ function notice(title, text = '', { bad = false, progress = null, brief = false 
 const showProgress = (title, text) => p => p < 1 ? notice(title, text, { progress: p }) : notice('Waiting for Watchy', 'Checking that everything arrived.', { progress: 'wait' });
 
 function refresh() {
-  const onVersions = !$('versionsScreen').hidden;
-  $('codeForm').hidden = !unlocking || working;
-  $('main').hidden = working || unlocking || (ready && onVersions && !sent);
+  const onVersions = !$('versionsScreen').hidden, choosing = galleryOpen();
+  $('chosen').hidden = !choosing; $('dock').classList.toggle('choosing', choosing);
+  $('codeForm').hidden = !unlocking || working || choosing;
+  $('main').hidden = choosing || working || unlocking || (ready && onVersions && !sent);
   $('main').textContent = ready ? (sent ? 'Finish and show the face' : 'Send to Watchy') : lostWatch ? 'Reconnect' : 'Connect to Watchy';
-  $('done').hidden = !ready || working || sent;
+  $('done').hidden = !ready || working || sent || choosing;
   $('link').className = ready || unlocking ? 'on' : '';
   $('linkText').textContent = ready || unlocking ? 'Bluetooth connected' : 'Not connected';
   $('battery').textContent = info && ready ? `${info.battery}%` : '';
@@ -96,16 +97,17 @@ const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().sli
 const launchDraft = () => { const t = new Date($('launchTime').value); return isNaN(t) ? null : t; };
 const photoDraft = () => bits && packPhoto(bits, { style: Number($('style').value), x: timeX, y: timeY, white: $('color').value === '1' });
 
-function preview(name) {
+function preview(name, frame = 0) {
   const t = launchDraft();
   return drawFace(name, {
+    frame,
     battery: info?.battery ?? 80, photo: photoDraft(),
     launchUtc: t ? Math.round(t / 1000) : info?.launch ?? 0,
     launchName: t ? $('launchName').value.trim() || 'Launch' : 'Launch',
   }) ?? (name === PHOTO ? photoDraft()?.slice(8) ?? null : null);
 }
 function showPreview() {
-  const image = preview(face);
+  const image = preview(face, frame);
   if (image) paint($('view'), image);
   else {
     const c = $('view').getContext('2d');
@@ -115,62 +117,93 @@ function showPreview() {
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.9 5.900 6.500.900-4.700 4.600 1.100 6.500-5.800-3.100-5.800 3.100 1.100-6.500-4.700-4.600 6.500-.900z"/></svg>';
 function keepStars(names) { watchStars = names; save('stars', names).catch(() => {}); }
-function starButton(name) {
-  const b = document.createElement('button');
-  b.className = 'star'; b.innerHTML = STAR; b.setAttribute('aria-label', `${name} in the Up and Down rotation`);
-  b.setAttribute('aria-pressed', (stars ?? watchStars).includes(name));
-  b.onclick = () => {
-    const now = stars ?? watchStars, on = !now.includes(name);
-    if (!on && now.length === 1) return notice('Keep one star', 'Up and Down need at least one face.', { bad: true });
-    stars = on ? [...now, name] : now.filter(n => n !== name);
-    b.setAttribute('aria-pressed', on); edited();
-  };
-  return b;
-}
-function showList() {
-  $('starHint').hidden = !watchStars && !ready;
-  $('starHint').textContent = watchStars ? 'Up and Down on the watch flip through the starred faces.' : 'To choose which faces Up and Down flip through, install version 1.3 or newer on the watch.';
-  $('faceList').replaceChildren(...faces.map((name, i) => {
-    const b = document.createElement('button'), text = document.createElement('span'), image = preview(name);
-    const pic = document.createElement(image ? 'canvas' : 'span');
-    if (image) { pic.width = pic.height = 200; paint(pic, image); } else { pic.className = 'none'; pic.textContent = '?'; }
-    pic.setAttribute('aria-hidden', 'true');
-    text.textContent = name;
-    if (ready && i === info.face) {
-      const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = 'On the watch now'; text.append(sub);
-    }
-    b.append(pic, text); b.setAttribute('aria-pressed', name === face);
-    if (name === face && !watchStars) { const m = document.createElement('span'); m.className = 'mark'; m.textContent = '✓'; m.setAttribute('aria-hidden', 'true'); b.append(m); }
-    b.onclick = () => {
-      face = name; chosen = true; listOpen(false); showFace(); $('pick').focus({ preventScroll: true }); scrollTo(0, 0); edited();
-    };
-    const row = document.createElement('div');
-    row.className = name === face ? 'row on' : 'row';
-    row.append(b); if (watchStars) row.append(starButton(name));
-    return row;
+const starred = name => !!watchStars && (stars ?? watchStars).includes(name);
+const moves = name => faceFrames[faceNames.indexOf(name)] > 1;
+
+// The gallery. Tapping a face only looks at it; "Use this face" chooses it.
+const FILTERS = { All: () => true, Starred: starred, Animated: moves };
+let look = '', filter = 'All', frame = 0, tiles = [], opened = false;   // opened: from this page, so going back returns to the face
+const galleryOpen = () => !$('gallery').hidden;
+function drawTile(canvas, name) { const image = preview(name, frame); if (image) paint(canvas, image); return !!image; }
+function showGallery() {
+  if (!faces.includes(look)) look = face;
+  const useful = Object.keys(FILTERS).filter(k => k === 'All' || faces.some(FILTERS[k]));
+  if (!useful.includes(filter)) filter = 'All';
+  $('filters').hidden = useful.length < 2;
+  $('filters').replaceChildren(...useful.map(k => {
+    const b = document.createElement('button'), n = document.createElement('span');
+    n.className = 'mono'; n.textContent = faces.filter(FILTERS[k]).length;
+    b.append(k, n); b.setAttribute('aria-pressed', k === filter);
+    b.onclick = () => { filter = k; showGallery(); scrollTo(0, 0); [...$('filters').children].find(c => c.textContent.startsWith(k)).focus({ preventScroll: true }); };
+    return b;
   }));
+  $('starHint').hidden = !ready || !!watchStars;
+  $('starHint').textContent = 'To choose which faces Up and Down flip through, install version 1.3 or newer on the watch.';
+  tiles = [];
+  $('grid').replaceChildren(...faces.filter(FILTERS[filter]).map(name => {
+    const b = document.createElement('button'), title = document.createElement('span');
+    let pic = document.createElement('canvas');
+    pic.width = pic.height = 200;
+    if (drawTile(pic, name)) tiles.push({ name, pic });
+    else { pic = document.createElement('span'); pic.className = 'none'; pic.textContent = '?'; }
+    pic.setAttribute('aria-hidden', 'true');
+    title.className = 'title'; title.textContent = name;
+    if (starred(name)) title.insertAdjacentHTML('beforeend', STAR);
+    b.append(pic, title);
+    if (ready && name === info.faces[info.face]) { const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = 'On the watch'; b.append(sub); }
+    b.dataset.face = name; b.setAttribute('aria-pressed', name === look);
+    b.onclick = () => { look = name; showGallery(); const again = tile(name); again.focus({ preventScroll: true }); bringUp(again); };
+    return b;
+  }));
+  $('chosenName').textContent = look; $('large').setAttribute('aria-label', `Preview of ${look}`);
+  $('large').hidden = !drawTile($('large'), look);
+  $('star').hidden = !watchStars;
+  $('star').innerHTML = STAR; $('star').setAttribute('aria-label', `${look} in the Up and Down rotation`); $('star').setAttribute('aria-pressed', starred(look));
+  $('chosenText').textContent = !watchStars ? '' : starred(look) ? 'Starred for Up, Down' : 'Not starred';
 }
-function listOpen(open) {
-  $('faces').hidden = !open; $('pick').setAttribute('aria-expanded', open);
-  if (open) { showList(); $('pick').scrollIntoView(); }
-  showOptions();
+function bringUp(b) {  // scrolls just enough to show this face above the panel
+  $('grid').style.setProperty('--dock', `${$('dock').offsetHeight + 16}px`);
+  b.scrollIntoView({ block: 'nearest' });
 }
+const tile = name => [...$('grid').children].find(b => b.dataset.face === name);
+$('star').onclick = () => {
+  const now = stars ?? watchStars, on = !now.includes(look);
+  if (!on && now.length === 1) return notice('Keep one star', 'Up and Down need at least one face.', { bad: true });
+  stars = on ? [...now, look] : now.filter(n => n !== look);
+  showGallery(); edited();
+};
+const leaveGallery = () => { if (opened) history.back(); else location.hash = ''; };
+$('pick').onclick = () => { opened = true; location.hash = '#faces'; };
+$('leave').onclick = leaveGallery;
+$('use').onclick = () => { face = look; chosen = true; showFace(); edited(); leaveGallery(); };
+
+// Animated faces move twice a second, about as fast as the watch's screen could. Only what is on screen is drawn.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+setInterval(() => {
+  if (document.hidden || calm.matches || !faceFrames.some(n => n > 1)) return;
+  frame++;
+  if (!galleryOpen()) { if (moves(face)) showPreview(); return; }
+  for (const { name, pic } of tiles) {
+    const r = pic.getBoundingClientRect();
+    if (moves(name) && r.bottom > 0 && r.top < innerHeight) drawTile(pic, name);
+  }
+  if (moves(look)) drawTile($('large'), look);
+}, 500);
+
 function showOptions() {
-  const closed = $('faces').hidden;
-  $('photoOptions').hidden = !closed || face !== PHOTO;
-  $('launchOptions').hidden = !closed || face !== MISSION;
-  $('plainOptions').hidden = !closed || face === PHOTO || face === MISSION;
-  $('work').classList.toggle('stay', closed && face === PHOTO && !!bits);
+  $('photoOptions').hidden = face !== PHOTO;
+  $('launchOptions').hidden = face !== MISSION;
+  $('plainOptions').hidden = face === PHOTO || face === MISSION;
+  $('work').classList.toggle('stay', face === PHOTO && !!bits);
   $('view').classList.toggle('move', face === PHOTO && !!bits);
 }
 function showFace() {
   $('faceName').textContent = face;
   $('view').setAttribute('aria-label', `Preview of ${face}`);
   showPreview(); showOptions();
-  if (!$('faces').hidden) showList();
+  if (galleryOpen()) showGallery();
   refresh();
 }
-$('pick').onclick = () => listOpen($('faces').hidden);
 
 // Something changed since the last send, so offer Send again.
 function edited() {
@@ -200,7 +233,7 @@ function send() {
     if (i < 0) throw new Error('This version of the watch does not have that face.');
     await watch.setFace(i); info.face = i;
     chosen = face !== name; saveDraft();  // next time, start from whatever the watch shows
-    if (!$('faces').hidden) showList();
+    if (galleryOpen()) showGallery();
     sent = face === name && !(stars && watchStars);
     notice('✓ Face applied', `${name} is on your Watchy. Finish to show it.`);
   }, { failed: 'Not sent' });
@@ -309,9 +342,12 @@ $('sendFw').onclick = () => install('your file', async () => {
   return bytes;
 });
 function route() {  // a real address, so the phone's Back button works
-  const on = location.hash === '#versions';
-  $('versionsScreen').hidden = !on; $('editor').hidden = on; $('deviceArrow').hidden = on;
+  const on = location.hash === '#versions', choosing = location.hash === '#faces', was = galleryOpen();
+  $('versionsScreen').hidden = !on; $('gallery').hidden = !choosing; $('top').hidden = choosing;
+  $('editor').hidden = on || choosing; $('deviceArrow').hidden = on;
   scrollTo(0, 0); refresh();
+  if (choosing) { look = face; filter = 'All'; if (faces.length) showGallery(); if (tile(face)) bringUp(tile(face)); $('galleryTitle').focus({ preventScroll: true }); }
+  else { opened = false; if (was) $('pick').focus({ preventScroll: true }); }
 }
 $('device').onclick = () => { location.hash = '#versions'; };
 $('fontHint').onclick = () => { location.hash = '#versions'; setTimeout(() => $('fontState').scrollIntoView({ block: 'center' }), 50); };
@@ -349,5 +385,5 @@ await Promise.all([loadFaces().catch(() => {}), restoreDraft()]);
 if (!faces.length) faces = faceNames.length ? [...faceNames] : [PHOTO, MISSION];
 if (!faces.includes(face)) face = faces[0];
 redraw();
-(function tick() { setTimeout(() => { showPreview(); tick(); }, 60000 - Date.now() % 60000); })();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) showPreview(); });
+(function tick() { setTimeout(() => { showPreview(); if (galleryOpen()) showGallery(); tick(); }, 60000 - Date.now() % 60000); })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { showPreview(); if (galleryOpen()) showGallery(); } });

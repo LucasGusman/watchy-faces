@@ -11,7 +11,7 @@
 </head>
 <body>
 <main>
-  <header>
+  <header id="top">
     <h1 aria-label="Cyber WorkBench">
       <svg class="a" viewBox="0 -76 859 148" aria-hidden="true"><path d="M0 -2C0 38 32 70 72 70H162V44H72C47 44 26 23 26 -2C26 -28 47 -49 72 -49H162V-74H72C32 -74 0 -42 0 -2ZM307 -62C307 -36 286 -15 261 -15H244C218 -15 197 -36 197 -62V-74H171V-62C171 -23 201 8 239 11V70H265V11C303 8 333 -23 333 -62V-74H307ZM504 -32C504 -55 485 -74 462 -74H343V-49H462C471 -49 479 -41 479 -32C479 -23 471 -15 462 -15H343V11H462C471 11 479 18 479 28C479 37 471 44 462 44H343V70H462C485 70 504 51 504 28C504 16 500 6 492 -2C500 -10 504 -20 504 -32ZM576 -16V10H676V-16ZM514 -2C514 37 546 70 586 70H676V44H586C561 44 540 23 540 -2C540 -28 561 -49 586 -49H676V-75H586C546 -75 514 -42 514 -2ZM851 70 814 10V10C833 5 847 -12 847 -32C847 -55 828 -74 804 -74H685V-49H804C814 -49 821 -41 821 -32C821 -23 814 -15 804 -15H685V70H711V11H784C805 44 815 60 821 70Z"/></svg>
       <svg class="b" viewBox="0 -76 1625 148" aria-hidden="true"><path d="M157 18 101 -74H72L106 -16L86 18L30 -74H0L86 69C110 29 98 49 121 9C145 49 133 29 157 69L243 -74H213ZM414 -2C414 -42 382 -74 342 -74H324C285 -74 252 -42 252 -2C252 38 285 70 324 70H342C382 70 414 38 414 -2ZM388 -2C388 23 368 44 342 44H324C299 44 278 23 278 -2C278 -28 299 -49 324 -49H342C368 -49 388 -28 388 -2ZM589 70 552 10V10C571 5 585 -12 585 -32C585 -55 566 -74 543 -74H424V-49H543C552 -49 560 -41 560 -32C560 -23 552 -15 543 -15H424V70H449V11H522C543 44 553 60 559 70ZM733 -32C733 -23 726 -15 716 -15H623V-75H597V70H623V11H716C726 11 733 18 733 28V70H759V28C759 16 754 6 747 -2C754 -10 759 -20 759 -32V-74H733ZM930 -32C930 -55 911 -74 888 -74H768V-49H888C897 -49 904 -41 904 -32C904 -23 897 -15 888 -15H768V11H888C897 11 904 18 904 28C904 37 897 44 888 44H768V70H888C911 70 930 51 930 28C930 16 926 6 918 -2C926 -10 930 -20 930 -32ZM1002 -16V10H1102V-16ZM940 -2C940 37 972 70 1012 70H1102V44H1012C986 44 966 23 966 -2C966 -28 986 -49 1012 -49H1102V-75H1012C972 -75 940 -42 940 -2ZM1247 21C1156 -41 1202 -10 1111 -74V70H1137V-23L1273 70V-74H1247ZM1282 -2C1282 38 1315 70 1355 70H1444V44H1355C1329 44 1308 23 1308 -2C1308 -28 1329 -49 1355 -49H1444V-74H1355C1315 -74 1282 -42 1282 -2ZM1590 -16H1479V-75H1454V70H1479V10H1590V70H1615V-75H1590Z"/></svg>
@@ -25,8 +25,7 @@
   <div id="editor">
     <div class="work" id="work"><div class="case"><canvas id="view" width="200" height="200" role="img"></canvas></div></div>
     <div class="screen">
-      <button id="pick" aria-expanded="false" aria-controls="faces"><span class="label">Watch face</span><span class="name" id="faceName"></span><i class="chevron"></i></button>
-      <div class="panel" id="faces" role="group" aria-label="Choose a watch face" hidden><p id="starHint"></p><div id="faceList"></div></div>
+      <button id="pick"><span class="label">Watch face</span><span class="name" id="faceName"></span><i class="chevron right"></i></button>
 
       <section class="panel" id="photoOptions" aria-labelledby="photoTitle" hidden>
         <h2 id="photoTitle">Your own image</h2>
@@ -52,6 +51,13 @@
       <p id="plainOptions" hidden>This face has no settings. Hold Up on the watch for dark mode.</p>
       <button class="plain" id="fontHint" hidden>Add your Aeruno font</button>
     </div>
+  </div>
+
+  <div id="gallery" hidden>
+    <div class="bar"><button id="leave" aria-label="Back without changing the face"><i class="chevron left"></i></button><h2 id="galleryTitle" tabindex="-1">Watch faces</h2></div>
+    <div id="filters" role="group" aria-label="Which faces to show"></div>
+    <p id="starHint"></p>
+    <div id="grid" role="group" aria-label="Watch faces"></div>
   </div>
 
   <div id="versionsScreen" class="screen" hidden>
@@ -80,6 +86,11 @@
       <div class="head"><h2 id="noticeTitle"></h2><span class="mono" id="percent" aria-hidden="true"></span></div>
       <div class="steps" id="steps" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></div>
       <p id="noticeText"></p>
+    </section>
+    <section id="chosen" aria-label="Chosen face" hidden>
+      <canvas id="large" width="200" height="200" role="img"></canvas>
+      <div class="about"><div><h2 id="chosenName"></h2><p id="chosenText"></p></div><button id="star"></button></div>
+      <button class="go" id="use">Use this face</button>
     </section>
     <form class="panel" id="codeForm" hidden>
       <label><span>Code shown on the watch</span><input id="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label>
