@@ -66,11 +66,12 @@ const OLD = { face: 0, battery: 64, faces: ['Minimal', 'Mission Clock', 'Earth T
 
 const browser = await chromium.launch();
 const errors = [];
-async function open(info, options = {}) {
+async function open(info, { beforeOpen, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', e => errors.push(e.message));
+  if (beforeOpen) await beforeOpen(page);
   if (info) await page.addInitScript(pretendWatch, info);
   await page.route('https://ll.thespacedevs.com/**', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { results: [{ name: 'Falcon 9 Block 5 | Starlink 10-42', net: new Date(Date.now() + 2e8).toISOString(), net_precision: { id: 1 },
     rocket: { configuration: { full_name: 'Falcon 9 Block 5' } }, launch_service_provider: { name: 'SpaceX' }, status: { name: 'Go for Launch' } }] } }));
@@ -84,7 +85,10 @@ const fake = (page, f, arg) => page.evaluate(f, arg);
 async function unlock(page) {
   await page.click('#main'); await page.fill('#code', '123456'); await page.click('#codeForm button'); await title(page, 'Ready');
 }
-async function choose(page, name) { await page.click('#pick'); await page.click(`#faces button:has-text("${name}")`); }
+const tile = name => `#grid [data-face="${name}"]`;
+async function gallery(page) { await page.click('#pick'); await page.waitForSelector('#gallery:visible'); }
+async function leave(page) { await page.click('#leave'); await page.waitForSelector('#editor:visible'); }
+async function choose(page, name) { await gallery(page); await page.click(tile(name)); await page.click('#use'); await page.waitForSelector('#editor:visible'); }
 const picture = readFileSync(new URL('icon-512.png', app));
 const image = { name: 'photo.png', mimeType: 'image/png', buffer: picture };
 async function fits(page, name) {
@@ -119,8 +123,14 @@ const tests = {
     await page.fill('#launchName', '');
     // Choosing previews only; sending applies
     const before = await fake(page, () => fake.cmds.length);
-    await page.click('#pick'); await page.waitForSelector('#faces:visible'); await shot(page, '4-choose-a-face'); await fits(page, 'list');
-    await page.click('#faces button:has-text("Starfield")');
+    await gallery(page); await fits(page, 'gallery');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ').length), 3);
+    assert.equal(await page.locator('#filters').isVisible(), false);  // nothing starred or animated here
+    await page.click(tile('Starfield')); await page.waitForTimeout(100); await shot(page, '4-choose-a-face');
+    assert.equal(await page.textContent('#chosenName'), 'Starfield');
+    await page.goBack(); await page.waitForSelector('#editor:visible');
+    assert.equal(await page.textContent('#faceName'), 'Mission Clock', 'looking at a face chose it');
+    await choose(page, 'Starfield'); assert.equal(await page.textContent('#faceName'), 'Starfield');
     assert.equal(await fake(page, () => fake.cmds.length), before, 'sent before Send was tapped');
     await shot(page, '5-starfield');
     await page.click('#main'); await title(page, 'Face applied'); await shot(page, '6-face-applied');
@@ -152,39 +162,59 @@ const tests = {
     await page.context().close();
   },
   async 'favorites'() {
-    const page = await open(STARS), star = n => page.locator('#faces .star').nth(n), on = async () => page.$$eval('#faces .star', l => l.map(b => (b.getAttribute('aria-pressed') === 'true' ? 1 : 0)).join(''));
+    const page = await open(STARS), on = () => page.$$eval('#grid button', l => l.map(b => (b.querySelector('.title svg') ? 1 : 0)).join(''));
+    const star = async name => { await page.click(tile(name)); await page.click('#star'); };
     const favorites = () => fake(page, () => fake.info.favorites), commands = () => fake(page, () => fake.cmds.map(c => c[0]));
     if (fontFile) { await page.goto(url + '#versions'); await page.setInputFiles('#font', fontFile); await page.waitForSelector('html.aeruno'); await page.click('#back'); }
-    await page.click('#pick'); assert.equal(await page.locator('#faces .star').count(), 0); await page.click('#pick');  // not known before the first connection
-    await unlock(page); await page.click('#pick');
+    await gallery(page); assert.equal(await page.locator('#star').isVisible(), false); await leave(page);  // not known before the first connection
+    await unlock(page); await gallery(page);
     assert.equal(await on(), '11111'); await fits(page, 'stars');
     const before = (await commands()).length;
-    await star(2).click(); await star(3).click();
+    await star('Earth Terminator'); await star('Phone Face');
     assert.equal(await on(), '11001'); assert.equal((await commands()).length, before, 'sent before Send was tapped');
-    assert.equal(await page.textContent('#faceName'), 'Mission Clock');  // starring does not choose
+    await page.click('#filters button:has-text("Starred")'); assert.equal(await on(), '111'); await page.click('#filters button:has-text("All")');
     await page.waitForTimeout(100); await shot(page, '13-favorites');
+    await leave(page); assert.equal(await page.textContent('#faceName'), 'Mission Clock');  // starring does not choose
     await page.click('#main'); await title(page, 'Face applied');
     assert.equal(await favorites(), 0b10011); assert.equal(await fake(page, () => fake.info.face), 1);
     // Nothing changed, so the stars are not sent again. A face without a star can be sent
-    await page.click('#faces button:has-text("Earth Terminator")'); await page.click('#main'); await title(page, 'Face applied');
+    await choose(page, 'Earth Terminator'); await page.click('#main'); await title(page, 'Face applied');
     assert.equal((await commands()).filter(c => c === 0x14).length, 1); assert.equal(await fake(page, () => fake.info.face), 2);
     // The last star stays
-    await page.click('#pick'); await star(0).click(); await star(1).click(); await star(4).click(); await title(page, 'Keep one star');
+    await gallery(page); await star('Minimal'); await star('Mission Clock'); await star('Starfield'); await title(page, 'Keep one star');
     assert.equal(await on(), '00001');
-    // Edits survive a drop, and a reload without the watch
-    await fake(page, () => fake.drop()); await title(page, 'Connection lost'); await star(3).click(); assert.equal(await on(), '00011');
-    await page.waitForTimeout(100); await page.reload(); await page.waitForFunction(() => document.getElementById('faceName').textContent);
-    await page.click('#pick'); assert.equal(await on(), '00011');
-    await unlock(page); assert.equal(await on(), '00011');
+    // Edits survive a drop, and a reload in the gallery without the watch
+    await fake(page, () => fake.drop()); await title(page, 'Connection lost'); await star('Phone Face'); assert.equal(await on(), '00011');
+    await page.waitForTimeout(100); await page.reload(); await page.waitForSelector('#grid button'); assert.equal(await on(), '00011');
+    await leave(page); await unlock(page); await gallery(page); assert.equal(await on(), '00011'); await leave(page);
     await page.click('#main'); await title(page, 'Face applied'); assert.equal(await favorites(), 0b11000);
     assert.equal(await page.textContent('#main'), 'Finish and show the face');
     // Back on 1.2: no stars, and an unsent change must not block Finish
-    await star(0).click();
+    await gallery(page); await star('Minimal'); await leave(page);
     await fake(page, () => { delete fake.info.favorites; fake.info.version = '1.2.0'; fake.drop(); }); await title(page, 'Connection lost');
-    await unlock(page); assert.equal(await page.locator('#faces .star').count(), 0); assert.match(await page.textContent('#starHint'), /1\.3/);
+    await unlock(page); await gallery(page); assert.equal(await page.locator('#star').isVisible(), false); assert.match(await page.textContent('#starHint'), /1\.3/); await leave(page);
     await page.click('#main'); await title(page, 'Face applied');
     assert.equal(await page.textContent('#main'), 'Finish and show the face');
     await page.context().close();
+  },
+  async 'animated previews'() {
+    // Pretends that Minimal is animated: each frame adds 1,000 steps.
+    const js = readFileSync(new URL('faces.js', app), 'utf8').replace('wasm.face_frames(i)', 'i ? 1 : 4').replace('battery, steps,', 'battery, steps + frame * 1000,');
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const page = await open(null, { reducedMotion, beforeOpen: p => p.route('**/faces.js', r => r.fulfill({ contentType: 'text/javascript', body: js })) });
+      const seen = (selector, wait = 1300) => page.evaluate(async ([s, ms]) => {
+        const all = new Set(), end = Date.now() + ms;
+        while (Date.now() < end) { all.add(document.querySelector(s).toDataURL()); await new Promise(r => setTimeout(r, 50)); }
+        return all.size;
+      }, [selector, wait]);
+      await gallery(page); await page.click(tile('Minimal'));
+      const moving = reducedMotion === 'no-preference';
+      assert.equal(await seen(tile('Minimal') + ' canvas') > 1, moving, 'tile'); assert.equal(await seen('#large') > 1, moving, 'larger preview');
+      assert.equal(await seen(tile('Phone Face') + ' canvas'), 1, 'a still face moved');
+      await page.click('#filters button:has-text("Animated")'); assert.equal(await page.locator('#grid button').count(), 1);
+      await page.click('#use'); await page.waitForSelector('#editor:visible'); assert.equal(await seen('#view') > 1, moving, 'main preview');
+      await page.context().close();
+    }
   },
   async 'versions and old firmware'() {
     const page = await open(OLD);
@@ -192,7 +222,7 @@ const tests = {
     else await shot(page, '12-without-the-font');
     await choose(page, 'Starfield');  // not on this watch, so connecting falls back to a face it has
     await unlock(page); assert.equal(await page.textContent('#faceName'), 'Minimal');
-    await page.click('#pick'); assert.equal(await page.locator('#faces button').count(), 4); await page.click('#pick');
+    await gallery(page); assert.equal(await page.locator('#grid button').count(), 4); await leave(page);
     await choose(page, 'Mission Clock'); await page.click('#find'); await title(page, 'Launch found');
     await page.click('#main'); await title(page, 'Face applied');
     assert.ok(!await fake(page, () => fake.cmds.some(c => c[0] === 0x13)), 'firmware 1.0 has no details command');
@@ -213,11 +243,13 @@ const tests = {
     await page.click('#main'); await title(page, 'No Bluetooth');
     await page.addStyleTag({ content: 'html { font-size: 32px; }' });  // text at 200%
     if (fontFile) { await page.goto(url + '#versions'); await page.setInputFiles('#font', fontFile); await page.waitForSelector('html.aeruno'); await page.click('#back'); }
-    for (const name of ['Mission Clock', 'Phone Face', 'Earth Terminator']) { await choose(page, name); await fits(page, name + ' at 200%'); }
+    for (const name of ['Mission Clock', 'Phone Face', 'Earth Terminator']) { await gallery(page); await fits(page, 'gallery at 200%'); await leave(page); await choose(page, name); await fits(page, name + ' at 200%'); }
+    await gallery(page); await page.click(tile("Earth Terminator")); await shot(page, "14-gallery-large-text"); await leave(page);
     await shot(page, '11-narrow-large-text');
     await page.goto(url + '#versions'); await fits(page, 'versions at 200%');
     await page.route('**/faces.wasm', r => r.abort()); await page.goto(url); await page.reload();
     await page.waitForFunction(() => document.getElementById('faceName').textContent);
+    await gallery(page); assert.ok(await page.locator('#grid button').count() > 1); await leave(page);  // still usable without previews
     await page.context().close();
   },
 };
